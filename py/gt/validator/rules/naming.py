@@ -15,7 +15,14 @@ import re
 from gt.runtime import HostType
 
 from ..registry import registry
-from .base import AbstractRule, Severity, ValidationResult
+from .base import (
+    AbstractRule,
+    FailureItem,
+    FixResult,
+    RuleOption,
+    Severity,
+    ValidationResult,
+)
 
 
 @registry.register
@@ -99,6 +106,20 @@ class PrefixConventionRule(AbstractRule):
     category = "naming"
     severity = Severity.ERROR
     context = HostType.STANDALONE
+    description = (
+        "Ensures each asset filename begins with the prefix required for its "
+        "file extension (e.g. SM_ for meshes, T_ for textures). Auto-fix "
+        "renames the file to add the missing prefix."
+    )
+    options = [
+        RuleOption(
+            key="required_prefixes",
+            label="Required prefixes",
+            type=dict,
+            default={"SM_": [".fbx", ".uasset"], "T_": [".png", ".tga", ".exr"]},
+            description="Mapping of prefix → list of extensions that require it.",
+        ),
+    ]
 
     def validate(self, asset_path: str) -> ValidationResult:
         """Validate the prefix convention for the given asset.
@@ -154,6 +175,14 @@ class PrefixConventionRule(AbstractRule):
                             f"must start with prefix '{prefix}'."
                         ),
                         fix_hint=f"Rename to '{prefix}{stem}{ext}'.",
+                        items=[
+                            FailureItem(
+                                label="Filename prefix",
+                                actual=stem,
+                                expected=f"starts with '{prefix}'",
+                                detail=f"extension '{ext}' requires prefix '{prefix}'",
+                            )
+                        ],
                     )
                 return self._makeResult(
                     asset_path,
@@ -185,6 +214,79 @@ class PrefixConventionRule(AbstractRule):
             passed=False,
             message=f"Unable to extract asset name from Unreal path: {asset_path}.",
             fix_hint="Ensure the path is a valid Unreal content path like '/Game/Assets/MyAsset'.",
+        )
+
+    def fix(self, asset_path: str, dry_run: bool = True) -> FixResult:
+        """Rename the file to add the required prefix for its extension.
+
+        Args:
+            asset_path: Filesystem path of the asset to fix.
+            dry_run: When ``True``, report the rename without performing it.
+
+        Returns:
+            A :class:`FixResult` describing the rename (or the dry-run preview).
+
+        """
+        if not os.path.isfile(asset_path):
+            return FixResult(
+                success=False,
+                mode="dry-run" if dry_run else "apply",
+                message=f"File not found: {asset_path}",
+            )
+
+        filename = os.path.basename(asset_path)
+        stem, ext = os.path.splitext(filename)
+        ext = ext.lower()
+
+        required_prefixes: dict = self.config.get("required_prefixes", {})
+        target_prefix = None
+        for prefix, extensions in required_prefixes.items():
+            if ext in extensions:
+                target_prefix = prefix
+                break
+
+        if target_prefix is None:
+            return FixResult(
+                success=False,
+                mode="dry-run" if dry_run else "apply",
+                message=f"No prefix rule configured for extension '{ext}'.",
+            )
+
+        if stem.startswith(target_prefix):
+            return FixResult(
+                success=True,
+                mode="dry-run" if dry_run else "apply",
+                message=f"File already has prefix '{target_prefix}'; no change needed.",
+            )
+
+        new_name = f"{target_prefix}{stem}{ext}"
+        new_path = os.path.join(os.path.dirname(asset_path), new_name)
+
+        if dry_run:
+            return FixResult(
+                success=True,
+                mode="dry-run",
+                message=f"Would rename '{filename}' to '{new_name}'.",
+                changes=[f"Rename {filename} to {new_name}"],
+                reversible=True,
+                undo_hint=f"Rename '{new_name}' back to '{filename}'.",
+            )
+
+        if os.path.exists(new_path):
+            return FixResult(
+                success=False,
+                mode="apply",
+                message=f"Target already exists: {new_path}",
+            )
+
+        os.rename(asset_path, new_path)
+        return FixResult(
+            success=True,
+            mode="apply",
+            message=f"Renamed '{filename}' to '{new_name}'.",
+            changes=[f"Rename {filename} to {new_name}"],
+            reversible=True,
+            undo_hint=f"Rename '{new_name}' back to '{filename}'.",
         )
 
 

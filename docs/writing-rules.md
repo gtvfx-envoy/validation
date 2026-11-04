@@ -48,6 +48,10 @@ class MyNewRule(AbstractRule):
 | ``category`` | ``str`` | Yes | Logical grouping (e.g. ``"texture"``, ``"naming"``, ``"filesystem"``). Used for filtering and report organization. |
 | ``severity`` | ``Severity`` | Yes | ``Severity.ERROR``, ``Severity.WARNING``, or ``Severity.INFO``. Determines pass/fail behavior and reporting color. |
 | ``context`` | ``HostType \| tuple[HostType, ...] \| None`` | No | Host(s) this rule applies to. Omit for cross-host rules. Use a tuple for multi-host support (e.g. ``(HostType.UNREAL, HostType.KRITA)``). |
+| ``description`` | ``str`` | No | Human-readable summary shown in the UI and reports. |
+| ``documentation_url`` | ``str`` | No | Link to detailed docs; rendered as a clickable link in the UI. |
+| ``options`` | ``list[RuleOption]`` | No | Configurable parameters; the UI renders an editor per option. |
+| ``fix()`` | method | No | Override to provide an auto-fix. See [Step 4b](#step-4b-provide-an-auto-fix-optional). |
 
 ## Step 2: Implement the validate() Method
 
@@ -176,6 +180,107 @@ def validate(self, asset_path: str) -> ValidationResult:
     max_dims = self.config.get("max_texture_dimensions", [4096, 4096])
     if width > max_dims[0] or height > max_dims[1]:
         return self._makeFailure(...)
+```
+
+## Step 4b: Provide an Auto-Fix (Optional)
+
+If your rule can self-repair a failure, override ``fix()``. The UI and CLI
+use this to offer a one-click fix with a dry-run preview before applying.
+
+```python
+from .base import FixResult
+
+@registry.register
+class MyFixableRule(AbstractRule):
+    name = "my_fixable_rule"
+    category = "naming"
+    severity = Severity.ERROR
+    context = HostType.STANDALONE
+    description = "Checks X. Auto-fix renames the asset to satisfy X."
+
+    def validate(self, asset_path: str) -> ValidationResult:
+        ...  # return self._makeFailure(..., items=[FailureItem(...)])
+
+    def fix(self, asset_path: str, dry_run: bool = True) -> FixResult:
+        """Preview (dry_run=True) or apply (dry_run=False) the fix.
+
+        Args:
+            asset_path: Path of the asset to fix.
+            dry_run: When True, report changes without mutating.
+
+        Returns:
+            A FixResult describing the outcome and reversibility.
+
+        """
+        if dry_run:
+            return FixResult(
+                success=True,
+                mode="dry-run",
+                message="Would rename 'a' to 'b'.",
+                changes=["Rename a to b"],
+                reversible=True,
+                undo_hint="Rename 'b' back to 'a'.",
+            )
+        # ... perform the mutation ...
+        return FixResult(
+            success=True,
+            mode="apply",
+            message="Renamed 'a' to 'b'.",
+            changes=["Rename a to b"],
+            reversible=True,
+            undo_hint="Rename 'b' back to 'a'.",
+        )
+```
+
+Rules that do **not** override ``fix()`` automatically report
+``fix_available == False`` and the UI greys out the fix button. No extra
+bookkeeping is required.
+
+### Structured Failure Items
+
+Instead of a single opaque message, report the specific checks that failed
+using :class:`FailureItem`. The UI renders these as a table (Check / Actual /
+Expected / Detail):
+
+```python
+from .base import FailureItem
+
+return self._makeFailure(
+    asset_path,
+    message="File 'rock.fbx' must start with prefix 'SM_'.",
+    fix_hint="Rename to 'SM_rock.fbx'.",
+    items=[
+        FailureItem(
+            label="Filename prefix",
+            actual="rock",
+            expected="starts with 'SM_'",
+            detail="extension '.fbx' requires prefix 'SM_'",
+        )
+    ],
+)
+```
+
+### Declaring Options
+
+Declare the rule's configurable parameters as :class:`RuleOption` so the UI
+can render the correct editor widget (spinbox, combobox, checkbox) per
+option:
+
+```python
+from .base import RuleOption
+
+options = [
+    RuleOption(
+        key="max_file_size_mb",
+        label="Max file size (MB)",
+        type=int,
+        default=50,
+        min_value=1,
+        max_value=1024,
+        step=1,
+        description="Assets larger than this fail the rule.",
+    ),
+]
 ```
 
 ## Step 5: Write Tests

@@ -12,8 +12,29 @@ Public API::
 
 from ._version import __version__
 from .config import Config
+from .events import EventBus
 from .reporting.models import ValidationReport
+from .rules.base import (
+    AbstractRule,
+    FailureItem,
+    FixResult,
+    RuleOption,
+    Severity,
+    ValidationResult,
+)
 from .runner import ValidationRunner
 
 __author__ = "Technical Artist Course — ELVTR"
-__all__ = ["ValidationRunner", "Config", "ValidationReport", "__version__"]
+__all__ = [
+    "ValidationRunner",
+    "Config",
+    "ValidationReport",
+    "ValidationResult",
+    "AbstractRule",
+    "Severity",
+    "FailureItem",
+    "FixResult",
+    "RuleOption",
+    "EventBus",
+    "__version__",
+]

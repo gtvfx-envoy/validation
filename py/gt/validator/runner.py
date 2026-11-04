@@ -20,6 +20,7 @@ from .allowlist import AllowlistManager
 from .config import Config
 from .context.base import ValidationContext
 from .context_factory import ContextFactory
+from .events import EventBus
 from .registry import registry
 from .reporting.models import ValidationReport
 from .rules.base import AbstractRule, Severity, ValidationResult
@@ -45,6 +46,7 @@ class ValidationRunner:
         context: ValidationContext | None = None,
         allowlist: AllowlistManager | None = None,
         max_workers: int | None = None,
+        event_bus: EventBus | None = None,
     ) -> None:
         """Initialise the runner with configuration and optional filters.
 
@@ -59,6 +61,8 @@ class ValidationRunner:
             allowlist: Optional AllowlistManager instance.
             max_workers: Number of worker threads.  ``1`` = serial (safe in
                 Unreal).  Default: ``VALIDATOR_MAX_WORKERS`` env var or CPU count.
+            event_bus: Optional :class:`EventBus` for progress/result events.
+                UIs subscribe to this to stream progress without polling.
 
         """
         self.config = config
@@ -67,6 +71,7 @@ class ValidationRunner:
         self.rules = rules or []
         self.context = context
         self.allowlist = allowlist
+        self.event_bus = event_bus or EventBus()
 
         # Set default max_workers if not provided
         if max_workers is None:
@@ -139,10 +144,14 @@ class ValidationRunner:
         """
         results: list[ValidationResult] = []
 
+        self.event_bus.emit("asset_started", asset_path=asset_path)
+
         # Check if asset is allowlisted
         if self.allowlist and self.allowlist.isAllowed(self.category or "", asset_path):
             logger.debug(f"[ValidationRunner] Asset {asset_path} is allowlisted")
-            return [self._makeSkippedResult(asset_path, "Asset is allowlisted")]
+            skipped = [self._makeSkippedResult(asset_path, "Asset is allowlisted")]
+            self.event_bus.emit("asset_completed", asset_path=asset_path, results=skipped)
+            return skipped
 
         for rule in self.rules:
             if not rule.isEnabled():
@@ -171,6 +180,7 @@ class ValidationRunner:
                     duration_ms=duration_ms,
                 )
             results.append(result)
+        self.event_bus.emit("asset_completed", asset_path=asset_path, results=results)
         return results
 
     def _makeRuleExecutionFailureResult(
@@ -439,6 +449,7 @@ class ValidationRunner:
             logger.error(f"[Runner] Failed to collect assets from {directory}: {e}")
             raise
 
+        self.event_bus.emit("run_started", directory=directory, asset_count=len(assets))
         self.last_run_cancelled = False
         hooks_enabled = (
             slow_task is not None or should_cancel is not None or advance_progress is not None
@@ -512,15 +523,20 @@ class ValidationRunner:
                 processed_assets,
                 len(assets),
             )
+            self.event_bus.emit(
+                "run_cancelled", processed=processed_assets, total=len(assets)
+            )
 
         duration = (time.perf_counter() - t0) * 1000
-        return ValidationReport(
+        report = ValidationReport(
             results=all_results,
             asset_count=processed_assets,
             rule_count=len(self.rules),
             duration_ms=duration,
             tool_version=__version__,
         )
+        self.event_bus.emit("run_completed", report=report)
+        return report
 
     def _iterAssets(self, directory: str) -> Iterator[str]:
         """Yield asset paths from a directory.

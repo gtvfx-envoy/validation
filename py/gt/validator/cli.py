@@ -368,6 +368,12 @@ exit codes:
         help="List all registered rules and exit.",
     )
     parser.add_argument(
+        "--ui",
+        action="store_true",
+        dest="ui",
+        help="Launch the PySide6 graphical UI (requires PySide6).",
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"Asset Validation Framework {_VERSION}",
@@ -425,6 +431,19 @@ def main(argv: list[str] | None = None) -> int:
             for name, cls in sorted(rules.items()):
                 print(f"{name:<35} {cls.category:<20} {cls.severity.value}")
         return 0
+
+    if args.ui:
+        try:
+            from .ui import run
+        except ImportError as exc:
+            print(
+                f"[CLI] ERROR: PySide6 is required for --ui but could not be "
+                f"imported: {exc}\n"
+                "       Install it with: pip install PySide6",
+                file=sys.stderr,
+            )
+            return 2
+        return run()
 
     if args.dryRun:
         return _dryRun(args)

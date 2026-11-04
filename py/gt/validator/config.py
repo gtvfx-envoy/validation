@@ -260,6 +260,21 @@ class Config:
         """
         return self._data.get(key, default)
 
+    def set(self, key: str, value: Any) -> None:
+        """Set a config value at runtime.
+
+        Intended for UIs and scripts that adjust rule options interactively.
+        The value is stored immediately and visible to subsequent ``get()``
+        calls. No schema re-validation is performed (the value is assumed to
+        have been produced by a validated editor widget).
+
+        Args:
+            key: Config key to set.
+            value: New value.
+
+        """
+        self._data[key] = value
+
     def __getitem__(self, key: str) -> Any:
         """Return the stored value for *key*, raising ``KeyError`` if missing."""
         return self._data[key]
