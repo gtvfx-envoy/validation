@@ -5,6 +5,9 @@ Rules:
     MaterialComplexityRule: Flags Translucent or Additive blend modes as overdraw risks.
     MaxTranslucentMaterialsRule: Checks translucent material count against config limit.
 
+All rules read asset data exclusively through the :class:`ValidationContext`
+abstraction — no module in this file imports ``unreal`` directly.
+
 """
 
 from __future__ import annotations
@@ -13,26 +16,11 @@ import logging
 
 from gt.runtime import HostType
 
+from ..metadata_keys import BLEND_MODE, MATERIAL_SLOT_COUNT
 from ..registry import registry
 from .base import AbstractRule, Severity, ValidationResult
 
 logger = logging.getLogger(__name__)
-
-
-def _getMaterialBlendMode(asset) -> str:
-    """Return a material blend mode name using supported Unreal access patterns.
-
-    Args:
-        asset: An unreal.Material asset object.
-
-    Returns:
-        The blend mode string (e.g., "TRANSLUCENT", "ADDITIVE", "OPAQUE").
-
-    """
-    try:
-        return str(asset.get_editor_property("blend_mode")).upper()
-    except Exception:  # noqa: BLE001 - Unreal bridge safety
-        return str(asset.blend_mode).upper()
 
 
 @registry.register
@@ -61,27 +49,27 @@ class MaterialSlotCountRule(AbstractRule):
             A :class:`ValidationResult` describing the check outcome.
 
         """
+        # Use the context abstraction to collect metadata instead of loading
+        # the live Unreal object.
         try:
-            import unreal as _ue  # noqa: PLC0415 - deferred to avoid top-level ImportError
+            meta = (
+                self._validation_context.collect(asset_path)
+                if self._validation_context is not None
+                else None
+            )
+        except (AttributeError, TypeError):
+            meta = None
 
-            from ..env import loadUnrealAsset
-
-            asset = loadUnrealAsset(asset_path)
-        except Exception as exc:  # noqa: BLE001 - Unreal bridge safety
-            return self._makeSkipped(asset_path, f"Validation error: {exc}")
-
-        if not isinstance(asset, _ue.Material):
+        if meta is None:
             return self._makeSkipped(
                 asset_path,
-                f"MaterialSlotCountRule applies to Material assets only "
-                f"(got {type(asset).__name__}).",
+                "Material slot validation requires Unreal Engine host or "
+                "filesystem access.",
             )
 
         try:
             max_slots = self.config.get("max_material_slots", 4)
-            actual_slots = (
-                len(asset.material_dependencies) if hasattr(asset, "material_dependencies") else 0
-            )
+            actual_slots = meta.get_int(MATERIAL_SLOT_COUNT, 0)
 
             if actual_slots > max_slots:
                 return self._makeResult(
@@ -142,27 +130,21 @@ class MaterialComplexityRule(AbstractRule):
         if not self.isEnabled():
             return self._makeSkipped(asset_path, "Rule disabled via config.")
 
-        try:
-            import unreal as _ue  # noqa: PLC0415 - deferred to avoid top-level ImportError
+        # Read the blend mode through the context abstraction. The context
+        # exposes it via the canonical BLEND_MODE property key.
+        blend_mode = ""
+        if self._validation_context is not None:
+            try:
+                meta = self._validation_context.collect(asset_path)
+                blend_mode = meta.get_str(BLEND_MODE, "")
+            except Exception:  # noqa: BLE001 - context may not provide it
+                pass
 
-            from ..env import loadUnrealAsset
-
-            asset = loadUnrealAsset(asset_path)
-        except Exception as exc:  # noqa: BLE001 - Unreal bridge safety
-            return self._makeSkipped(asset_path, f"Validation error: {exc}")
-
-        if not isinstance(asset, _ue.Material):
+        if not blend_mode:
             return self._makeSkipped(
                 asset_path,
-                "MaterialComplexityRule applies to Material assets only.",
-            )
-
-        try:
-            blend_mode = _getMaterialBlendMode(asset)
-        except Exception as exc:  # noqa: BLE001 - Unreal bridge safety
-            return self._makeSkipped(
-                asset_path,
-                f"Could not read material blend mode: {exc}",
+                "Material complexity check requires blend-mode metadata from "
+                "the current context.",
             )
 
         is_translucent = "TRANSLUCENT" in blend_mode
@@ -230,44 +212,32 @@ class MaxTranslucentMaterialsRule(AbstractRule):
             return self._makeSkipped(asset_path, "Rule disabled via config.")
 
         try:
-            import unreal as _ue  # noqa: PLC0415 - deferred to avoid top-level ImportError
-
-            from ..env import loadUnrealAsset
-
-            asset = loadUnrealAsset(asset_path)
-        except Exception as exc:  # noqa: BLE001 - Unreal bridge safety
-            return self._makeSkipped(asset_path, f"Validation error: {exc}")
-
-        if not isinstance(asset, _ue.Package):
-            return self._makeSkipped(
-                asset_path,
-                "MaxTranslucentMaterialsRule applies to Package assets only.",
-            )
-
-        try:
             max_limit = self.config.get("max_translucent_materials", 2)
         except Exception as exc:  # noqa: BLE001 - Unreal bridge safety
             return self._makeSkipped(asset_path, f"Config error: {exc}")
 
-        try:
-            all_assets = _ue.EditorAssetLibrary.load_assets(asset_path)
-        except Exception as exc:  # noqa: BLE001 - Unreal bridge safety
+        # The context must expose a package-level blend-mode inventory for
+        # this rule. Contexts that cannot provide it yield a skipped result.
+        package_blend_modes: list[str] = []
+        if self._validation_context is not None:
+            try:
+                collect = getattr(self._validation_context, "collectPackageBlendModes", None)
+                if callable(collect):
+                    package_blend_modes = list(collect(asset_path))
+            except Exception:  # noqa: BLE001 - context may not provide it
+                package_blend_modes = []
+
+        if not package_blend_modes:
             return self._makeSkipped(
                 asset_path,
-                f"Failed to load package assets: {exc}",
+                "Translucent-material counting requires package-level blend-mode "
+                "metadata from the current context.",
             )
 
-        translucent_count = 0
-        for loaded_asset in all_assets:
-            if not isinstance(loaded_asset, _ue.Material):
-                continue
-            try:
-                blend_mode = _getMaterialBlendMode(loaded_asset)
-            except Exception:  # noqa: BLE001 - Unreal bridge safety
-                continue
-
-            if "TRANSLUCENT" in blend_mode or "ADDITIVE" in blend_mode:
-                translucent_count += 1
+        translucent_count = sum(
+            1 for blend_mode in package_blend_modes
+            if "TRANSLUCENT" in blend_mode or "ADDITIVE" in blend_mode
+        )
 
         if translucent_count > max_limit:
             return self._makeResult(

@@ -7,7 +7,7 @@ common overdraw risk indicators.
 
 from gt.runtime import HostType
 
-from ..env import HAS_UNREAL
+from ..metadata_keys import BLEND_MODE
 from ..registry import registry
 from .base import AbstractRule, Severity, ValidationResult
 
@@ -58,31 +58,32 @@ class OverdrawHeuristicRule(AbstractRule):
         if not self.isEnabled():
             return self._makeSkipped(asset_path, "Rule disabled via config.")
 
-        if not HAS_UNREAL:
+        # Use the context abstraction to load the live Unreal object instead
+        # of importing `unreal` directly in the rule.
+        asset = (
+            self._validation_context.load(asset_path)
+            if self._validation_context is not None
+            else None
+        )
+        if asset is None:
             return self._makeSkipped(
                 asset_path,
-                "Full overdraw heuristics require Unreal Editor.",
+                "Overdraw heuristics require the Unreal Editor context.",
             )
 
-        import unreal as _ue  # noqa: PLC0415
-
-        try:
-            asset = _ue.EditorAssetLibrary.load_asset(asset_path)
-        except Exception as exc:  # noqa: BLE001 - Unreal C++ bridge raises undocumented exceptions
-            return self._makeSkipped(asset_path, f"Failed to load asset: {exc}")
-        if asset is None or not isinstance(asset, _ue.Material):
-            return self._makeSkipped(
-                asset_path,
-                "OverdrawHeuristicRule applies to Material assets only.",
-            )
-
-        try:
+        # Check blend mode via the metadata abstraction when available;
+        # the live object is only a fallback for deep inspection.
+        blend_mode = ""
+        if self._validation_context is not None:
+            try:
+                meta = self._validation_context.collect(asset_path)
+                blend_mode = meta.get_str(BLEND_MODE, "")
+            except Exception:  # noqa: BLE001 - context may not provide it
+                pass
+        if not blend_mode:
+            # Fallback: inspect the live object if the context could provide it.
             blend_mode = _getMaterialBlendMode(asset)
-        except Exception as exc:  # noqa: BLE001 - Unreal bridge safety
-            return self._makeSkipped(
-                asset_path,
-                f"Could not read material blend mode: {exc}",
-            )
+
         is_translucent = "TRANSLUCENT" in blend_mode
         is_additive = "ADDITIVE" in blend_mode
 

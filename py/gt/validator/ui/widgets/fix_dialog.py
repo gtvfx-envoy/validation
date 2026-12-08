@@ -13,22 +13,13 @@ The dialog is modal and blocks until the user chooses Apply or Cancel.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import (
-    QDialog,
-    QDialogButtonBox,
-    QLabel,
-    QMessageBox,
-    QPlainTextEdit,
-    QVBoxLayout,
-    QWidget,
-)
+from Qt import QtCore, QtWidgets
 
 from ...rules.base import AbstractRule, FixResult, ValidationResult
 from ..styles import PALETTE
 
 
-class FixDialog(QDialog):
+class FixDialog(QtWidgets.QDialog):
     """Modal dialog to preview and apply an auto-fix.
 
     Signals:
@@ -37,20 +28,20 @@ class FixDialog(QDialog):
 
     """
 
-    fixApplied = Signal(object)
+    fixApplied = QtCore.Signal(object)
 
     def __init__(
         self,
         rule: AbstractRule,
         result: ValidationResult,
-        parent: QWidget | None = None,
+        parent: QtWidgets.QWidget | None = None,
     ) -> None:
         """Initialise the dialog for *rule* + *result*.
 
         Args:
             rule: The rule providing the fix.
             result: The failed ValidationResult to fix.
-            parent: Optional Qt parent.
+            parent: Optional QtCore.Qt parent.
 
         """
         super().__init__(parent)
@@ -65,34 +56,34 @@ class FixDialog(QDialog):
 
     def _buildLayout(self) -> None:
         """Assemble the dialog contents."""
-        root = QVBoxLayout(self)
+        root = QtWidgets.QVBoxLayout(self)
         root.setContentsMargins(16, 16, 16, 16)
         root.setSpacing(12)
 
         # Header
-        header = QLabel(f"Fix for: {self._result.asset_path}")
+        header = QtWidgets.QLabel(f"Fix for: {self._result.asset_path}")
         header.setStyleSheet("font-size: 14px; font-weight: bold;")
         root.addWidget(header)
 
         # Preview area
-        self._preview = QPlainTextEdit()
+        self._preview = QtWidgets.QPlainTextEdit()
         self._preview.setReadOnly(True)
         self._preview.setMinimumHeight(160)
         self._preview.setPlaceholderText("Running dry-run preview…")
         root.addWidget(self._preview)
 
         # Reversibility note
-        self._reversibility = QLabel("")
+        self._reversibility = QtWidgets.QLabel("")
         self._reversibility.setWordWrap(True)
         self._reversibility.setStyleSheet(f"color: {PALETTE['text_dim']};")
         root.addWidget(self._reversibility)
 
         # Buttons
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.Apply | QDialogButtonBox.Cancel
+        buttons = QtWidgets.QDialogButtonBox(
+            QtWidgets.QDialogButtonBox.Apply | QtWidgets.QDialogButtonBox.Cancel
         )
-        buttons.button(QDialogButtonBox.Apply).setText("Apply fix")
-        buttons.button(QDialogButtonBox.Apply).setObjectName("primaryButton")
+        buttons.button(QtWidgets.QDialogButtonBox.Apply).setText("Apply fix")
+        buttons.button(QtWidgets.QDialogButtonBox.Apply).setObjectName("primaryButton")
         buttons.accepted.connect(self._applyFix)
         buttons.rejected.connect(self.reject)
         root.addWidget(buttons)
@@ -141,7 +132,7 @@ class FixDialog(QDialog):
         try:
             applied = self._rule.fix(self._result.asset_path, dry_run=False)
         except Exception as exc:
-            QMessageBox.critical(
+            QtWidgets.QMessageBox.critical(
                 self, "Fix failed", f"Applying the fix raised an error:\n{exc}"
             )
             return
@@ -150,7 +141,7 @@ class FixDialog(QDialog):
             self.fixApplied.emit(applied)
             self.accept()
         else:
-            QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self,
                 "Fix not applied",
                 applied.message or "The fix reported failure.",

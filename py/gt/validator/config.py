@@ -133,6 +133,7 @@ class Config:
 
         """
         self._data: dict[str, Any] = dict(DEFAULTS)
+        self._validate_on_set = validate
 
         if config_path:
             try:
@@ -265,14 +266,26 @@ class Config:
 
         Intended for UIs and scripts that adjust rule options interactively.
         The value is stored immediately and visible to subsequent ``get()``
-        calls. No schema re-validation is performed (the value is assumed to
-        have been produced by a validated editor widget).
+        calls. When the Config was created with ``validate=True`` (the
+        default) and *key* appears in :data:`CONFIG_SCHEMA`, the value's type
+        is checked and a ``TypeError`` is raised on mismatch.
 
         Args:
             key: Config key to set.
             value: New value.
 
+        Raises:
+            TypeError: If validation is enabled, *key* is a known schema key,
+                and *value* has the wrong type.
+
         """
+        if self._validate_on_set:
+            expected_type = CONFIG_SCHEMA.get(key)
+            if expected_type is not None and not isinstance(value, expected_type):
+                raise TypeError(
+                    f"Config key '{key}' expects {expected_type}, "
+                    f"got {type(value).__name__} = {value!r}"
+                )
         self._data[key] = value
 
     def __getitem__(self, key: str) -> Any:

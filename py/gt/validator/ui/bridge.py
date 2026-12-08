@@ -21,12 +21,12 @@ Usage::
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, Signal
+from Qt import QtCore
 
 from ..events import EventBus
 
 
-class EventBridge(QObject):
+class EventBridge(QtCore.QObject):
     """Re-emit core :class:`EventBus` events as Qt signals.
 
     Signals:
@@ -45,14 +45,14 @@ class EventBridge(QObject):
 
     """
 
-    runStarted = Signal(str, int)
-    assetStarted = Signal(str)
-    assetCompleted = Signal(str, object)
-    runCompleted = Signal(object)
-    runCancelled = Signal(int, int)
-    logMessage = Signal(str, str)
+    runStarted = QtCore.Signal(str, int)
+    assetStarted = QtCore.Signal(str)
+    assetCompleted = QtCore.Signal(str, object)
+    runCompleted = QtCore.Signal(object)
+    runCancelled = QtCore.Signal(int, int)
+    logMessage = QtCore.Signal(str, str)
 
-    def __init__(self, event_bus: EventBus, parent: QObject | None = None) -> None:
+    def __init__(self, event_bus: EventBus, parent: QtCore.QObject | None = None) -> None:
         """Subscribe to *event_bus* and wire up signal forwarding.
 
         Args:

@@ -10,51 +10,9 @@ from __future__ import annotations
 
 from gt.runtime import HostType
 
-from ..env import loadUnrealAsset
-from ..errors import UnrealAPIError
+from ..metadata_keys import LOD_COUNT, LOD_SCREEN_SIZES
 from ..registry import registry
 from .base import AbstractRule, Severity, ValidationResult
-
-
-def _getSkeletalMeshLodCount(asset, unreal_module) -> int:
-    """Return SkeletalMesh LOD count using supported editor APIs.
-
-    Args:
-        asset: Loaded ``unreal.SkeletalMesh`` asset.
-        unreal_module: Imported ``unreal`` module.
-
-    Returns:
-        LOD count for the skeletal mesh.
-
-    Raises:
-        RuntimeError: If no supported API can provide the LOD count.
-
-    """
-    if hasattr(unreal_module, "SkeletalMeshEditorSubsystem"):
-        try:
-            skeletal_mesh_editor = unreal_module.get_editor_subsystem(
-                unreal_module.SkeletalMeshEditorSubsystem
-            )
-            if skeletal_mesh_editor is not None:
-                return int(skeletal_mesh_editor.get_lod_count(asset))
-        except Exception:  # noqa: BLE001 - Unreal bridge safety
-            pass
-
-    if hasattr(unreal_module, "EditorSkeletalMeshLibrary"):
-        try:
-            return int(unreal_module.EditorSkeletalMeshLibrary.get_lod_count(asset))
-        except Exception:  # noqa: BLE001 - Unreal bridge safety
-            pass
-
-    try:
-        lod_info = asset.get_editor_property("lod_info")
-    except Exception as exc:  # noqa: BLE001 - Unreal bridge safety
-        raise RuntimeError("Could not read SkeletalMesh LOD data.") from exc
-
-    if lod_info is None:
-        raise RuntimeError("Could not read SkeletalMesh LOD data.")
-
-    return len(lod_info)
 
 
 @registry.register
@@ -85,27 +43,28 @@ class LODCountRule(AbstractRule):
             the configured minimum and maximum bounds.
 
         """
+        # Use the context abstraction to collect metadata instead of loading
+        # the live Unreal object and doing isinstance checks.
         try:
-            asset = loadUnrealAsset(asset_path)
-        except UnrealAPIError as exc:
-            return self._makeSkipped(asset_path, str(exc))
-        import unreal  # noqa: PLC0415 - deferred Unreal import
+            meta = (
+                self._validation_context.collect(asset_path)
+                if self._validation_context is not None
+                else None
+            )
+        except (AttributeError, TypeError):
+            meta = None
 
-        if not isinstance(asset, (unreal.StaticMesh, unreal.SkeletalMesh)):
+        if meta is None:
             return self._makeSkipped(
                 asset_path,
-                "LOD count check only applies to "
-                f"StaticMesh/SkeletalMesh (got {type(asset).__name__}).",
+                "LOD count validation requires Unreal Engine host or filesystem access.",
             )
 
         try:
-            if isinstance(asset, unreal.StaticMesh):
-                lod_count = asset.get_num_lods()
-            else:
-                lod_count = _getSkeletalMeshLodCount(asset, unreal)
+            lod_count = meta.get_int(LOD_COUNT, 0)
             min_lods: int = self.config.get("min_lod_count", 1)
             max_lods: int = self.config.get("max_lod_count", 8)
-            asset_class = type(asset).__name__
+            asset_class = meta.asset_class or "StaticMesh"
 
             if lod_count < min_lods:
                 return self._makeResult(
@@ -161,20 +120,25 @@ class LODScreenSizeRatioRule(AbstractRule):
             decrease correctly across all LOD levels.
 
         """
+        # Use the context abstraction to collect metadata instead of loading
+        # the live Unreal object.
         try:
-            asset = loadUnrealAsset(asset_path)
-        except UnrealAPIError as exc:
-            return self._makeSkipped(asset_path, str(exc))
-        import unreal  # noqa: PLC0415 - deferred Unreal import
+            meta = (
+                self._validation_context.collect(asset_path)
+                if self._validation_context is not None
+                else None
+            )
+        except (AttributeError, TypeError):
+            meta = None
 
-        if not isinstance(asset, unreal.StaticMesh):
+        if meta is None:
             return self._makeSkipped(
                 asset_path,
-                f"LOD screen size check only applies to StaticMesh (got {type(asset).__name__}).",
+                "LOD screen size validation requires Unreal Engine host or filesystem access.",
             )
 
         try:
-            lod_count = asset.get_num_lods()
+            lod_count = meta.get_int(LOD_COUNT, 0)
             if lod_count < 2:
                 return self._makeResult(
                     asset_path,
@@ -183,30 +147,19 @@ class LODScreenSizeRatioRule(AbstractRule):
                     asset_class="StaticMesh",
                 )
 
-            screen_sizes = []
-            try:
-                if hasattr(unreal, "StaticMeshEditorSubsystem"):
-                    mesh_editor = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
-                    if mesh_editor is not None:
-                        screen_sizes = [
-                            float(size) for size in mesh_editor.get_lod_screen_sizes(asset)
-                        ]
-                if not screen_sizes and hasattr(unreal, "EditorStaticMeshLibrary"):
-                    screen_sizes = [
-                        float(size)
-                        for size in unreal.EditorStaticMeshLibrary.get_lod_screen_sizes(asset)
-                    ]
-            except Exception:  # noqa: BLE001 - Unreal bridge safety
+            # The context must provide LOD screen sizes in the metadata.
+            screen_sizes = meta.properties.get(LOD_SCREEN_SIZES, [])
+            if not isinstance(screen_sizes, (list, tuple)):
                 return self._makeSkipped(
                     asset_path,
-                    "Could not read LOD screen sizes — may require resaving in Editor.",
+                    "LOD screen size data not provided by the current context.",
                 )
             if len(screen_sizes) < lod_count:
                 return self._makeSkipped(
                     asset_path,
                     "Could not read LOD screen sizes for all LOD levels.",
                 )
-            screen_sizes = screen_sizes[:lod_count]
+            screen_sizes = list(screen_sizes)[:lod_count]
 
             self.config.get("min_lod_screen_size_ratio", 0.5)
             violations = []

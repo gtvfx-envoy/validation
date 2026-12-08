@@ -8,7 +8,31 @@ Public API::
     report = runner.runAndReport("/path/to/assets")
     print(report.summaryLine())
 
+Runtime requirements
+--------------------
+This framework depends on ``gt.runtime`` (the ``HostType`` enum and
+``RuntimeDetector``), which is **not** a PyPI package. It is provided by the
+``gt.globals`` source Bundle of the Envoy workspace, so Python must be started
+through the dispatcher::
+
+    envoy python your_script.py     # or the short alias: en python your_script.py
+
+Importing ``gt.validator`` outside that environment raises an actionable
+``ModuleNotFoundError`` (see the guard below) instead of a confusing
+ImportError from deep inside the rule machinery.
+
 """
+
+try:
+    import gt.runtime as _gt_runtime  # noqa: F401  (availability check)
+except ModuleNotFoundError as _exc:
+    raise ModuleNotFoundError(
+        "gt.validator requires 'gt.runtime', which is provided by the "
+        "gt.globals Envoy Bundle, not by pip. Start Python through the "
+        "dispatcher ('envoy python ...') from a workspace that includes the "
+        "gt.globals bundle, or add its 'py' directory to PYTHONPATH. "
+        f"Original error: {_exc}"
+    ) from _exc
 
 from ._version import __version__
 from .config import Config

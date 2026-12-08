@@ -1,6 +1,8 @@
-"""Offscreen tests for the PySide6 UI widgets.
+"""Offscreen tests for the Qt UI widgets.
 
-Requires PySide6. Sets QT_QPA_PLATFORM=offscreen so no display is needed.
+Requires the ``Qt`` compatibility shim (Qt.py), provided by the Envoy
+environment. Skips cleanly when Qt is absent. Sets QT_QPA_PLATFORM=offscreen
+so no display is needed.
 Covers:
     - MainWindow construction and rule discovery
     - RuleCard rendering (badges, options, fix button state)
@@ -17,12 +19,14 @@ import unittest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
-    from PySide6.QtWidgets import QApplication
+    from Qt import QtWidgets
+
+    QApplication = QtWidgets.QApplication
 except ImportError:  # pragma: no cover
     QApplication = None
 
 
-@unittest.skipIf(QApplication is None, "PySide6 not installed")
+@unittest.skipIf(QApplication is None, "Qt compatibility shim (Qt.py) not installed")
 class TestUI(unittest.TestCase):
     """Offscreen UI widget tests."""
 

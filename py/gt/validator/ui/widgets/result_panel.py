@@ -10,19 +10,7 @@ provides an auto-fix.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import (
-    QFrame,
-    QHBoxLayout,
-    QHeaderView,
-    QLabel,
-    QPushButton,
-    QScrollArea,
-    QTableWidget,
-    QTableWidgetItem,
-    QVBoxLayout,
-    QWidget,
-)
+from Qt import QtCore, QtWidgets
 
 from ...rules.base import (
     AbstractRule,
@@ -32,7 +20,7 @@ from ...rules.base import (
 from ..styles import PALETTE, severityBadgeStyle, severityColor
 
 
-class FailureCard(QFrame):
+class FailureCard(QtWidgets.QFrame):
     """One failed rule rendered as a card with an items table.
 
     Signals:
@@ -41,20 +29,20 @@ class FailureCard(QFrame):
 
     """
 
-    fixRequested = Signal(object, object)
+    fixRequested = QtCore.Signal(object, object)
 
     def __init__(
         self,
         result: ValidationResult,
         rule: AbstractRule | None = None,
-        parent: QWidget | None = None,
+        parent: QtWidgets.QWidget | None = None,
     ) -> None:
         """Build the card for *result*.
 
         Args:
             result: The failed ValidationResult to display.
             rule: Optional rule instance (for fix availability + name).
-            parent: Optional Qt parent.
+            parent: Optional QtCore.Qt parent.
 
         """
         super().__init__(parent)
@@ -69,37 +57,37 @@ class FailureCard(QFrame):
         self._buildLayout()
 
     def _sevColor(self):
-        """Return the QColor for this result's severity."""
+        """Return the QtGui.QColor for this result's severity."""
         sev = self._result.severity
         name = sev.value if isinstance(sev, Severity) else str(sev)
         return severityColor(name.lower())
 
     def _buildLayout(self) -> None:
         """Assemble the card contents."""
-        root = QVBoxLayout(self)
+        root = QtWidgets.QVBoxLayout(self)
         root.setContentsMargins(12, 10, 12, 10)
         root.setSpacing(8)
 
         # Header: rule name + severity badge + asset path
-        header = QHBoxLayout()
+        header = QtWidgets.QHBoxLayout()
         header.setSpacing(8)
 
         rule_name = self._result.rule_name or (
             type(self._rule).__name__ if self._rule else "Unknown rule"
         )
-        name_label = QLabel(rule_name)
+        name_label = QtWidgets.QLabel(rule_name)
         name_label.setStyleSheet("font-size: 14px; font-weight: bold;")
         header.addWidget(name_label)
 
         sev = self._result.severity
         sev_name = sev.value if isinstance(sev, Severity) else str(sev)
-        sev_badge = QLabel(sev_name)
+        sev_badge = QtWidgets.QLabel(sev_name)
         sev_badge.setStyleSheet(severityBadgeStyle(sev_name.lower()))
         header.addWidget(sev_badge)
 
         header.addStretch(1)
 
-        asset_label = QLabel(self._result.asset_path)
+        asset_label = QtWidgets.QLabel(self._result.asset_path)
         asset_label.setStyleSheet(f"color: {PALETTE['text_dim']}; font-size: 12px;")
         asset_label.setToolTip(self._result.asset_path)
         header.addWidget(asset_label)
@@ -107,13 +95,13 @@ class FailureCard(QFrame):
         root.addLayout(header)
 
         # Message
-        msg = QLabel(self._result.message)
+        msg = QtWidgets.QLabel(self._result.message)
         msg.setWordWrap(True)
         root.addWidget(msg)
 
         # Fix hint
         if self._result.fix_hint:
-            hint = QLabel(f"Hint: {self._result.fix_hint}")
+            hint = QtWidgets.QLabel(f"Hint: {self._result.fix_hint}")
             hint.setWordWrap(True)
             hint.setStyleSheet(f"color: {PALETTE['text_dim']}; font-size: 12px;")
             root.addWidget(hint)
@@ -125,20 +113,20 @@ class FailureCard(QFrame):
         # Footer: fix button
         root.addLayout(self._buildFooter())
 
-    def _buildItemsTable(self) -> QTableWidget:
+    def _buildItemsTable(self) -> QtWidgets.QTableWidget:
         """Build a table of the structured failure items.
 
         Returns:
-            A QTableWidget with columns: Check, Actual, Expected, Detail.
+            A QtWidgets.QTableWidget with columns: Check, Actual, Expected, Detail.
 
         """
-        table = QTableWidget(len(self._result.items), 4)
+        table = QtWidgets.QTableWidget(len(self._result.items), 4)
         table.setHorizontalHeaderLabels(["Check", "Actual", "Expected", "Detail"])
-        table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
+        table.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.Interactive)
         table.horizontalHeader().setStretchLastSection(True)
         table.verticalHeader().setVisible(False)
-        table.setEditTriggers(QTableWidget.NoEditTriggers)
-        table.setSelectionBehavior(QTableWidget.SelectRows)
+        table.setEditTriggers(QtWidgets.QTableWidget.NoEditTriggers)
+        table.setSelectionBehavior(QtWidgets.QTableWidget.SelectRows)
         table.setAlternatingRowColors(True)
         table.setMaximumHeight(180)
 
@@ -146,7 +134,7 @@ class FailureCard(QFrame):
             for col, value in enumerate(
                 [item.label, item.actual, item.expected, item.detail]
             ):
-                cell = QTableWidgetItem(str(value))
+                cell = QtWidgets.QTableWidgetItem(str(value))
                 if col == 0:
                     cell.setFont(cell.font())
                 table.setItem(row, col, cell)
@@ -156,21 +144,21 @@ class FailureCard(QFrame):
         table.setColumnWidth(2, 120)
         return table
 
-    def _buildFooter(self) -> QHBoxLayout:
+    def _buildFooter(self) -> QtWidgets.QHBoxLayout:
         """Build the footer with the fix button (if available)."""
-        layout = QHBoxLayout()
+        layout = QtWidgets.QHBoxLayout()
         layout.setSpacing(8)
 
         fix_available = self._result.fix_available or self._ruleFixAvailable()
         if fix_available:
-            btn = QPushButton("Auto-fix…")
+            btn = QtWidgets.QPushButton("Auto-fix…")
             btn.setObjectName("primaryButton")
             btn.clicked.connect(
                 lambda: self.fixRequested.emit(self._rule, self._result)
             )
             layout.addWidget(btn)
         else:
-            note = QLabel("No auto-fix available for this rule.")
+            note = QtWidgets.QLabel("No auto-fix available for this rule.")
             note.setStyleSheet(f"color: {PALETTE['text_dim']}; font-size: 11px;")
             layout.addWidget(note)
 
@@ -187,7 +175,7 @@ class FailureCard(QFrame):
             return False
 
 
-class ResultPanel(QFrame):
+class ResultPanel(QtWidgets.QFrame):
     """Scrollable panel of failure cards with a summary bar.
 
     Signals:
@@ -196,13 +184,13 @@ class ResultPanel(QFrame):
 
     """
 
-    fixRequested = Signal(object, object)
+    fixRequested = QtCore.Signal(object, object)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
         """Initialise an empty result panel.
 
         Args:
-            parent: Optional Qt parent.
+            parent: Optional QtCore.Qt parent.
 
         """
         super().__init__(parent)
@@ -211,12 +199,12 @@ class ResultPanel(QFrame):
 
     def _buildLayout(self) -> None:
         """Assemble the summary bar + scroll area."""
-        root = QVBoxLayout(self)
+        root = QtWidgets.QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(8)
 
         # Summary bar
-        self._summary = QLabel("No results yet.")
+        self._summary = QtWidgets.QLabel("No results yet.")
         self._summary.setStyleSheet(
             f"padding: 8px 12px; background-color: {PALETTE['bg_alt']}; "
             f"border-radius: 4px; font-weight: bold;"
@@ -224,12 +212,12 @@ class ResultPanel(QFrame):
         root.addWidget(self._summary)
 
         # Scroll area for failure cards
-        self._scroll = QScrollArea()
+        self._scroll = QtWidgets.QScrollArea()
         self._scroll.setWidgetResizable(True)
-        self._scroll.setFrameShape(QFrame.NoFrame)
+        self._scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
 
-        self._container = QWidget()
-        self._containerLayout = QVBoxLayout(self._container)
+        self._container = QtWidgets.QWidget()
+        self._containerLayout = QtWidgets.QVBoxLayout(self._container)
         self._containerLayout.setContentsMargins(4, 4, 4, 4)
         self._containerLayout.setSpacing(10)
         self._containerLayout.addStretch(1)

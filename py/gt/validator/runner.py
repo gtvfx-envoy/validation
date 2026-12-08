@@ -101,7 +101,11 @@ class ValidationRunner:
                     factory = ContextFactory.get_instance()
                     self.context = factory.get_context()
 
-                # Filter rules by their declared context to match the current host.
+                # Filter rules by their declared host context using the single
+                # shared matcher (gt.validator.host_filter) — the same one the
+                # registry and AbstractRule.isEnabled use, so semantics cannot
+                # diverge. Rules declaring context=None are catch-alls and run
+                # on every host.
                 from gt.runtime import RuntimeDetector as _RuntimeDetector
 
                 try:
@@ -110,18 +114,9 @@ class ValidationRunner:
                     current_host = None
 
                 if current_host is not None:
-                    context_groups = registry.getRulesWithContext()
-                    matching_rules = context_groups.get(current_host, []) + context_groups.get(
-                        None, []
+                    rule_classes = registry.getRules(
+                        category=category, severity=severity, context=current_host
                     )
-                    # Deduplicate while preserving order
-                    seen_names: set[str] = set()
-                    filtered: list[type[AbstractRule]] = []
-                    for r in matching_rules:
-                        if r.name not in seen_names:
-                            seen_names.add(r.name)
-                            filtered.append(r)
-                    rule_classes = filtered
 
                 # Instantiate rules with the validation context object.
                 ctx = self.context

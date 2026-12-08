@@ -2,7 +2,7 @@
 
 Assembles the rule list, result panel, run controls, and progress bar into
 a single window. Drives validation through the core :class:`ValidationRunner`
-on a background :class:`QThread`, streaming progress via the
+on a background :class:`QtCore.QThread`, streaming progress via the
 :class:`EventBridge`.
 
 The window is host-agnostic: it works identically whether the underlying
@@ -13,9 +13,9 @@ Usage::
 
     from gt.validator.ui import MainWindow
     import sys
-    from PySide6.QtWidgets import QApplication
+    from Qt import QtWidgets
 
-    app = QApplication(sys.argv)
+    app = QtWidgets.QApplication(sys.argv)
     win = MainWindow()
     win.show()
     sys.exit(app.exec())
@@ -26,20 +26,7 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QThread, Signal
-from PySide6.QtWidgets import (
-    QDialog,
-    QFileDialog,
-    QHBoxLayout,
-    QLabel,
-    QLineEdit,
-    QMainWindow,
-    QProgressBar,
-    QPushButton,
-    QTabWidget,
-    QVBoxLayout,
-    QWidget,
-)
+from Qt import QtCore, QtWidgets
 
 from ...config import Config
 from ...events import EventBus
@@ -52,7 +39,7 @@ from .result_panel import ResultPanel
 from .rule_list import RuleListWidget
 
 
-class _ValidationWorker(QThread):
+class _ValidationWorker(QtCore.QThread):
     """Run a validation on a background thread.
 
     Signals:
@@ -61,7 +48,7 @@ class _ValidationWorker(QThread):
 
     """
 
-    finished = Signal(object, object)
+    finished = QtCore.Signal(object, object)
 
     def __init__(
         self,
@@ -74,7 +61,7 @@ class _ValidationWorker(QThread):
         Args:
             runner: The ValidationRunner to use.
             directory: The directory to validate.
-            parent: Optional Qt parent.
+            parent: Optional QtCore.Qt parent.
 
         """
         super().__init__(parent)
@@ -90,7 +77,7 @@ class _ValidationWorker(QThread):
             self.finished.emit(None, str(exc))
 
 
-class MainWindow(QMainWindow):
+class MainWindow(QtWidgets.QMainWindow):
     """Top-level validation UI window.
 
     Signals:
@@ -99,18 +86,18 @@ class MainWindow(QMainWindow):
 
     """
 
-    validationCompleted = Signal(object)
+    validationCompleted = QtCore.Signal(object)
 
     def __init__(
         self,
         config: Config | None = None,
-        parent: QWidget | None = None,
+        parent: QtWidgets.QWidget | None = None,
     ) -> None:
         """Build the main window.
 
         Args:
             config: Optional Config. When ``None``, a default is created.
-            parent: Optional Qt parent.
+            parent: Optional QtCore.Qt parent.
 
         """
         super().__init__(parent)
@@ -139,9 +126,9 @@ class MainWindow(QMainWindow):
     # ── UI construction ──────────────────────────────────────────────────── #
     def _buildUi(self) -> None:
         """Assemble the window's widget tree."""
-        central = QWidget()
+        central = QtWidgets.QWidget()
         self.setCentralWidget(central)
-        root = QVBoxLayout(central)
+        root = QtWidgets.QVBoxLayout(central)
         root.setContentsMargins(12, 12, 12, 12)
         root.setSpacing(10)
 
@@ -149,7 +136,7 @@ class MainWindow(QMainWindow):
         root.addLayout(self._buildToolbar())
 
         # Progress bar
-        self._progress = QProgressBar()
+        self._progress = QtWidgets.QProgressBar()
         self._progress.setRange(0, 1)
         self._progress.setValue(0)
         self._progress.setTextVisible(True)
@@ -157,7 +144,7 @@ class MainWindow(QMainWindow):
         root.addWidget(self._progress)
 
         # Tabs: Rules | Results
-        self._tabs = QTabWidget()
+        self._tabs = QtWidgets.QTabWidget()
         self._ruleList = RuleListWidget(self._rules, config=self._config)
         self._resultPanel = ResultPanel()
         self._tabs.addTab(self._ruleList, "Rules")
@@ -167,35 +154,35 @@ class MainWindow(QMainWindow):
         # Status bar
         self.statusBar().showMessage("Ready")
 
-    def _buildToolbar(self) -> QHBoxLayout:
+    def _buildToolbar(self) -> QtWidgets.QHBoxLayout:
         """Build the toolbar: directory picker + run/cancel buttons."""
-        layout = QHBoxLayout()
+        layout = QtWidgets.QHBoxLayout()
         layout.setSpacing(8)
 
-        label = QLabel("Directory:")
+        label = QtWidgets.QLabel("Directory:")
         layout.addWidget(label)
 
-        self._dirEdit = QLineEdit()
+        self._dirEdit = QtWidgets.QLineEdit()
         self._dirEdit.setPlaceholderText("Path to assets to validate…")
         layout.addWidget(self._dirEdit, 1)
 
-        browse = QPushButton("Browse…")
+        browse = QtWidgets.QPushButton("Browse…")
         browse.clicked.connect(self._browseDirectory)
         layout.addWidget(browse)
 
-        self._runButton = QPushButton("Run validation")
+        self._runButton = QtWidgets.QPushButton("Run validation")
         self._runButton.setObjectName("primaryButton")
         self._runButton.clicked.connect(self._startValidation)
         layout.addWidget(self._runButton)
 
-        self._cancelButton = QPushButton("Cancel")
+        self._cancelButton = QtWidgets.QPushButton("Cancel")
         self._cancelButton.setEnabled(False)
         self._cancelButton.clicked.connect(self._cancelValidation)
         layout.addWidget(self._cancelButton)
 
         return layout
 
-    # ── Signal wiring ────────────────────────────────────────────────────── #
+    # ── QtCore.Signal wiring ────────────────────────────────────────────────────── #
     def _connectSignals(self) -> None:
         """Connect bridge signals and widget signals to slots."""
         self._bridge.runStarted.connect(self._onRunStarted)
@@ -210,7 +197,7 @@ class MainWindow(QMainWindow):
     # ── Slots ────────────────────────────────────────────────────────────── #
     def _browseDirectory(self) -> None:
         """Open a folder picker and set the directory field."""
-        path = QFileDialog.getExistingDirectory(self, "Select asset directory")
+        path = QtWidgets.QFileDialog.getExistingDirectory(self, "Select asset directory")
         if path:
             self._dirEdit.setText(path)
 
@@ -310,7 +297,7 @@ class MainWindow(QMainWindow):
             return
         dialog = FixDialog(rule, result, parent=self)
         dialog.exec()
-        if dialog.result() == QDialog.Accepted:
+        if dialog.result() == QtWidgets.QDialog.Accepted:
             self.statusBar().showMessage("Fix applied. Re-run validation to verify.")
 
     def _onOptionChanged(self, rule: AbstractRule, key: str, value) -> None:

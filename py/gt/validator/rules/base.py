@@ -204,6 +204,7 @@ class AbstractRule(ABC):
     description: str = ""
     documentation_url: str = ""
     options: list[RuleOption] = []
+    enabled_config_key: str = ""
 
     def __init__(self, config: Config, validation_context=None) -> None:
         """Initialise the rule with config and optional validation context.
@@ -231,61 +232,40 @@ class AbstractRule(ABC):
     def isEnabled(self) -> bool:
         """Return whether this rule is enabled in the current config and host.
 
-        Reads ``config[f"require_{self.name}"]``, defaulting to ``True``.
-        Any rule can be switched off via config without touching rule code.
+        Reads ``config[self.enabled_config_key or f"require_{self.name}"]``,
+        defaulting to ``True``. The ``enabled_config_key`` class attribute lets
+        a rule override the default ``require_{name}`` key; any rule can be
+        switched off via config without touching rule code.
 
         Returns:
             ``True`` if this rule should run; ``False`` to skip it.
 
         """
-        if not self.config.get(f"require_{self.name}", True):
+        config_key = self.enabled_config_key or f"require_{self.name}"
+        if not self.config.get(config_key, True):
             return False
 
-        from gt.runtime import getCurrentHost
-
-        # Read the class-level context attribute (not instance)
-        rule_ctx = getattr(type(self), 'context', None)
-
-        if rule_ctx is None:
-            # No host requirement — always enabled
-            return True
+        # Host-context matching is delegated to the single shared
+        # implementation in gt.validator.host_filter (used by the registry
+        # and the runner as well, so semantics can never diverge).
+        from ..host_filter import matches_host
 
         try:
-            current_host = getCurrentHost()
+            from gt.runtime import getCurrentHost
 
-            # Handle tuple/list of HostType values (multi-host rules)
-            if isinstance(rule_ctx, (tuple, list)):
-                if current_host not in rule_ctx:
-                    logger.debug(
-                        "[Rule] %s skipped — context mismatch "
-                        "(rule requires one of %r, current host is %r).",
-                        self.name,
-                        rule_ctx,
-                        current_host,
-                    )
-                    return False
-
-            # Handle single HostType value
-            elif isinstance(rule_ctx, HostType):
-                if rule_ctx != current_host:
-                    logger.debug(
-                        "[Rule] %s skipped — context mismatch "
-                        "(rule requires %r, current host is %r).",
-                        self.name,
-                        rule_ctx,
-                        current_host,
-                    )
-                    return False
-
-            # Unknown type — allow by default (defensive)
-            else:
-                logger.warning(
-                    "[Rule] %s has unsupported context type %r; allowing execution.",
-                    self.name,
-                    type(rule_ctx),
-                )
+            current_host: object = getCurrentHost()
         except Exception:  # noqa: BLE001 - runtime may not be available
-            pass
+            current_host = None
+
+        if not matches_host(getattr(type(self), "context", None), current_host):
+            logger.debug(
+                "[Rule] %s skipped — context mismatch (rule declares %r, "
+                "current host is %r).",
+                self.name,
+                getattr(type(self), "context", None),
+                current_host,
+            )
+            return False
 
         return True
 

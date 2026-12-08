@@ -8,23 +8,14 @@ rules for the main window to drive validation.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import (
-    QFrame,
-    QHBoxLayout,
-    QLabel,
-    QLineEdit,
-    QScrollArea,
-    QVBoxLayout,
-    QWidget,
-)
+from Qt import QtCore, QtWidgets
 
 from ...rules.base import AbstractRule
 from ..styles import PALETTE
 from .rule_card import RuleCard
 
 
-class RuleListWidget(QFrame):
+class RuleListWidget(QtWidgets.QFrame):
     """Scrollable list of rule cards, grouped by category.
 
     Signals:
@@ -37,22 +28,22 @@ class RuleListWidget(QFrame):
 
     """
 
-    fixRequested = Signal(object)
-    optionChanged = Signal(object, str, object)
-    enabledChanged = Signal(object, bool)
+    fixRequested = QtCore.Signal(object)
+    optionChanged = QtCore.Signal(object, str, object)
+    enabledChanged = QtCore.Signal(object, bool)
 
     def __init__(
         self,
         rules: list[AbstractRule],
         config=None,
-        parent: QWidget | None = None,
+        parent: QtWidgets.QWidget | None = None,
     ) -> None:
         """Build the list for *rules*.
 
         Args:
             rules: Instantiated rules to display.
             config: Optional shared Config for option editors.
-            parent: Optional Qt parent.
+            parent: Optional QtCore.Qt parent.
 
         """
         super().__init__(parent)
@@ -65,18 +56,18 @@ class RuleListWidget(QFrame):
 
     def _buildLayout(self) -> None:
         """Assemble the search box + scroll area."""
-        root = QVBoxLayout(self)
+        root = QtWidgets.QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(8)
 
         # Search row
-        search_row = QHBoxLayout()
+        search_row = QtWidgets.QHBoxLayout()
         search_row.setSpacing(8)
-        hint = QLabel("Search rules…")
+        hint = QtWidgets.QLabel("Search rules…")
         hint.setStyleSheet(f"color: {PALETTE['text_dim']};")
         search_row.addWidget(hint)
 
-        self._search = QLineEdit()
+        self._search = QtWidgets.QLineEdit()
         self._search.setPlaceholderText("Filter by name, category, or description…")
         self._search.setClearButtonEnabled(True)
         self._search.textChanged.connect(self._applyFilter)
@@ -84,12 +75,12 @@ class RuleListWidget(QFrame):
         root.addLayout(search_row)
 
         # Scroll area
-        self._scroll = QScrollArea()
+        self._scroll = QtWidgets.QScrollArea()
         self._scroll.setWidgetResizable(True)
-        self._scroll.setFrameShape(QFrame.NoFrame)
+        self._scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
 
-        self._container = QWidget()
-        self._containerLayout = QVBoxLayout(self._container)
+        self._container = QtWidgets.QWidget()
+        self._containerLayout = QtWidgets.QVBoxLayout(self._container)
         self._containerLayout.setContentsMargins(4, 4, 4, 4)
         self._containerLayout.setSpacing(10)
         self._containerLayout.addStretch(1)
@@ -107,7 +98,7 @@ class RuleListWidget(QFrame):
 
         for cat in sorted(groups.keys()):
             # Category header
-            header = QLabel(cat.upper())
+            header = QtWidgets.QLabel(cat.upper())
             header.setStyleSheet(
                 f"color: {PALETTE['text_dim']}; font-size: 11px; "
                 f"font-weight: bold; letter-spacing: 1px; padding-top: 6px;"
@@ -122,7 +113,7 @@ class RuleListWidget(QFrame):
                 self._cards.append(card)
                 self._insertBeforeStretch(card)
 
-    def _insertBeforeStretch(self, widget: QWidget) -> None:
+    def _insertBeforeStretch(self, widget: QtWidgets.QWidget) -> None:
         """Insert *widget* into the container before the trailing stretch."""
         layout = self._containerLayout
         stretch_index = layout.count() - 1

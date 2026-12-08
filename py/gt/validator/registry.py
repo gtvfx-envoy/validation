@@ -23,10 +23,8 @@ import logging
 import os
 import pkgutil
 import sys
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    pass
+from .host_filter import matches_host, normalize_contexts
 
 logger = logging.getLogger(__name__)
 
@@ -219,46 +217,35 @@ class RuleRegistry:
         if severity is not None:
             rules = [r for r in rules if r.severity == severity]
         if context is not None:
-            # Filter by the rule's declared context. A rule with no explicit
-            # context (None) matches any filter, since it's a catch-all rule.
-            def context_matches(rule):
-                rule_ctx = getattr(rule, 'context', None) or None
-                if rule_ctx is None:
-                    return True  # No context declared — match everything
-                if isinstance(rule_ctx, (tuple, list)):
-                    # Multi-context rule — check if any of the contexts matches
-                    return context in rule_ctx
-                else:
-                    # Single context rule
-                    return rule_ctx == context
-
-            rules = [r for r in rules if context_matches(r)]
+            # Filter by the rule's declared context using the single shared
+            # implementation in gt.validator.host_filter.
+            rules = [
+                r for r in rules if matches_host(getattr(r, "context", None), context)
+            ]
         return rules
 
     def getRulesWithContext(self) -> dict[object, list[type]]:
         """Return registered rule classes grouped by their declared context.
 
-        Rules with no explicit context (None) are placed under the STANDALONE key,
-        since they run everywhere.  Rules with multi-context support (tuple/list)
-        are placed under each of their supported contexts.  This is useful for the
-        runner to efficiently group rules before instantiation.
+        Rules with no explicit context (``None``) are catch-alls: they match
+        every host and are grouped under the ``None`` key.  Rules with
+        multi-context support (tuple/list) appear under each of their
+        supported contexts.
 
         Returns:
-            A dict mapping HostType values to lists of rule classes.
+            A dict mapping context keys (``HostType`` values or ``None`` for
+            catch-all rules) to lists of rule classes.
 
         """
-        from gt.runtime import HostType
-
-        groups: dict[object, list[type]] = {None: []}
+        groups: dict[object, list[type]] = {}
         for r in self._rules.values():
-            ctx = getattr(r, 'context', None) or HostType.STANDALONE
-
-            # Handle multi-context rules — add to each supported context
-            if isinstance(ctx, (tuple, list)):
-                for c in ctx:
-                    groups.setdefault(c, []).append(r)
+            declared = normalize_contexts(getattr(r, "context", None))
+            if not declared:
+                # Catch-all rule (context is None) — matches every host.
+                groups.setdefault(None, []).append(r)
             else:
-                groups.setdefault(ctx, []).append(r)
+                for c in declared:
+                    groups.setdefault(c, []).append(r)
         return groups
 
     def listRules(self) -> dict[str, type]:

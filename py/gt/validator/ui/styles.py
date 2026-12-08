@@ -14,7 +14,7 @@ Severity colors follow the framework's convention:
 
 from __future__ import annotations
 
-from PySide6.QtGui import QColor
+from Qt import QtGui
 
 # ── Severity palette ─────────────────────────────────────────────────────── #
 PALETTE: dict[str, str] = {
@@ -33,7 +33,7 @@ PALETTE: dict[str, str] = {
 }
 
 
-def severityColor(severity: str) -> QColor:
+def severityColor(severity: str) -> QtGui.QColor:
     """Return the :class:`QColor` for a severity name.
 
     Args:
@@ -44,7 +44,7 @@ def severityColor(severity: str) -> QColor:
         A :class:`QColor` matching the palette entry.
 
     """
-    return QColor(PALETTE.get(severity.lower(), PALETTE["info"]))
+    return QtGui.QColor(PALETTE.get(severity.lower(), PALETTE["info"]))
 
 
 def severityBadgeStyle(severity: str) -> str:

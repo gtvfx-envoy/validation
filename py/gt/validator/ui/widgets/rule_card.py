@@ -13,20 +13,7 @@ and lets the user edit option values, which are written back to the shared
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (
-    QCheckBox,
-    QComboBox,
-    QDoubleSpinBox,
-    QFormLayout,
-    QFrame,
-    QHBoxLayout,
-    QLabel,
-    QPushButton,
-    QSpinBox,
-    QVBoxLayout,
-    QWidget,
-)
+from Qt import QtCore, QtWidgets
 
 from ...rules.base import AbstractRule, RuleOption, Severity
 from ..styles import PALETTE, severityBadgeStyle
@@ -65,7 +52,7 @@ def _hostName(host) -> str:
     return name[0].lower() + name[1:] if name else str(host)
 
 
-class RuleCard(QFrame):
+class RuleCard(QtWidgets.QFrame):
     """Render one validation rule with info, options, and a fix button.
 
     Signals:
@@ -78,22 +65,22 @@ class RuleCard(QFrame):
 
     """
 
-    fixRequested = Signal(object)
-    optionChanged = Signal(object, str, object)
-    enabledChanged = Signal(object, bool)
+    fixRequested = QtCore.Signal(object)
+    optionChanged = QtCore.Signal(object, str, object)
+    enabledChanged = QtCore.Signal(object, bool)
 
     def __init__(
         self,
         rule: AbstractRule,
         config=None,
-        parent: QWidget | None = None,
+        parent: QtWidgets.QWidget | None = None,
     ) -> None:
         """Build the card for *rule*.
 
         Args:
             rule: An instantiated rule (or class) to render.
             config: Optional shared Config to read/write option values.
-            parent: Optional Qt parent.
+            parent: Optional QtCore.Qt parent.
 
         """
         super().__init__(parent)
@@ -110,7 +97,7 @@ class RuleCard(QFrame):
     # ── Layout construction ──────────────────────────────────────────────── #
     def _buildLayout(self) -> None:
         """Assemble the card's widget tree."""
-        root = QVBoxLayout(self)
+        root = QtWidgets.QVBoxLayout(self)
         root.setContentsMargins(12, 10, 12, 10)
         root.setSpacing(8)
 
@@ -119,12 +106,12 @@ class RuleCard(QFrame):
         root.addLayout(self._buildOptions())
         root.addLayout(self._buildFooter())
 
-    def _buildHeader(self) -> QHBoxLayout:
+    def _buildHeader(self) -> QtWidgets.QHBoxLayout:
         """Build the header row: name + badges + enable toggle."""
-        layout = QHBoxLayout()
+        layout = QtWidgets.QHBoxLayout()
         layout.setSpacing(8)
 
-        name_label = QLabel(self._ruleName())
+        name_label = QtWidgets.QLabel(self._ruleName())
         name_label.setStyleSheet("font-size: 15px; font-weight: bold;")
         name_label.setSizePolicy(name_label.sizePolicy().horizontalPolicy(),
                                  name_label.sizePolicy().verticalPolicy())
@@ -133,27 +120,27 @@ class RuleCard(QFrame):
         layout.addLayout(self._buildBadges())
         layout.addStretch(1)
 
-        self._enableCheck = QCheckBox("Enabled")
+        self._enableCheck = QtWidgets.QCheckBox("Enabled")
         self._enableCheck.setChecked(True)
         self._enableCheck.toggled.connect(self._onToggled)
         layout.addWidget(self._enableCheck)
 
         return layout
 
-    def _buildBadges(self) -> QHBoxLayout:
+    def _buildBadges(self) -> QtWidgets.QHBoxLayout:
         """Build the severity / category / context badge row."""
-        layout = QHBoxLayout()
+        layout = QtWidgets.QHBoxLayout()
         layout.setSpacing(6)
 
         sev = getattr(self._rule, "severity", Severity.ERROR)
         sev_name = sev.value if isinstance(sev, Severity) else str(sev)
-        sev_badge = QLabel(sev_name)
+        sev_badge = QtWidgets.QLabel(sev_name)
         sev_badge.setStyleSheet(severityBadgeStyle(sev_name.lower()))
         layout.addWidget(sev_badge)
 
         cat = getattr(self._rule, "category", "")
         if cat:
-            cat_badge = QLabel(cat)
+            cat_badge = QtWidgets.QLabel(cat)
             cat_badge.setStyleSheet(
                 f"background-color: {PALETTE['bg_alt']}; color: {PALETTE['text_dim']}; "
                 f"border-radius: 4px; padding: 2px 8px;"
@@ -161,7 +148,7 @@ class RuleCard(QFrame):
             layout.addWidget(cat_badge)
 
         ctx_label = _contextLabel(self._rule)
-        ctx_badge = QLabel(ctx_label)
+        ctx_badge = QtWidgets.QLabel(ctx_label)
         ctx_badge.setStyleSheet(
             f"background-color: transparent; color: {PALETTE['text_dim']}; "
             f"border: 1px solid {PALETTE['border']}; border-radius: 4px; padding: 2px 8px;"
@@ -170,15 +157,15 @@ class RuleCard(QFrame):
 
         return layout
 
-    def _buildDescription(self) -> QVBoxLayout:
+    def _buildDescription(self) -> QtWidgets.QVBoxLayout:
         """Build the description block."""
-        layout = QVBoxLayout()
+        layout = QtWidgets.QVBoxLayout()
         layout.setSpacing(2)
 
         desc = getattr(self._rule, "description", "") or ""
         if not desc:
             desc = "(no description provided)"
-        label = QLabel(desc)
+        label = QtWidgets.QLabel(desc)
         label.setWordWrap(True)
         label.setStyleSheet(f"color: {PALETTE['text_dim']};")
         layout.addWidget(label)
@@ -186,28 +173,28 @@ class RuleCard(QFrame):
         doc_url = getattr(self._rule, "documentation_url", "")
         if doc_url:
             style = f'color:{PALETTE["accent"]}'
-            link = QLabel(f'<a href="{doc_url}" style="{style}">Documentation</a>')
+            link = QtWidgets.QLabel(f'<a href="{doc_url}" style="{style}">Documentation</a>')
             link.setOpenExternalLinks(True)
             layout.addWidget(link)
 
         return layout
 
-    def _buildOptions(self) -> QFormLayout:
+    def _buildOptions(self) -> QtWidgets.QFormLayout:
         """Build the options editor (one row per RuleOption)."""
-        form = QFormLayout()
+        form = QtWidgets.QFormLayout()
         form.setSpacing(6)
-        form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        form.setLabelAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
 
         options: list[RuleOption] = getattr(self._rule, "options", []) or []
         if not options:
-            note = QLabel("No configurable options.")
+            note = QtWidgets.QLabel("No configurable options.")
             note.setStyleSheet(f"color: {PALETTE['text_dim']}; font-style: italic;")
             form.addRow(note)
             return form
 
         for opt in options:
             widget = self._buildOptionWidget(opt)
-            label = QLabel(opt.label)
+            label = QtWidgets.QLabel(opt.label)
             if opt.description:
                 label.setToolTip(opt.description)
             form.addRow(label, widget)
@@ -221,19 +208,19 @@ class RuleCard(QFrame):
             opt: The RuleOption schema.
 
         Returns:
-            A QWidget (QSpinBox, QDoubleSpinBox, QComboBox, or QCheckBox).
+            A QtWidgets.QWidget (QtWidgets.QSpinBox, QDoubleSpinBox, QComboBox, or QCheckBox).
 
         """
         current = self._config.get(opt.key, opt.default) if self._config else opt.default
 
         if opt.type is bool:
-            check = QCheckBox()
+            check = QtWidgets.QCheckBox()
             check.setChecked(bool(current))
             check.toggled.connect(lambda _c, o=opt: self.optionChanged.emit(self._rule, o.key, _c))
             return check
 
         if opt.choices is not None:
-            combo = QComboBox()
+            combo = QtWidgets.QComboBox()
             combo.addItems(opt.choices)
             if str(current) in opt.choices:
                 combo.setCurrentText(str(current))
@@ -243,7 +230,7 @@ class RuleCard(QFrame):
             return combo
 
         if opt.type is int:
-            spin = QSpinBox()
+            spin = QtWidgets.QSpinBox()
             spin.setRange(int(opt.min_value or 0), int(opt.max_value or 10**9))
             spin.setSingleStep(int(opt.step or 1))
             spin.setValue(int(current) if current is not None else int(opt.default or 0))
@@ -253,7 +240,7 @@ class RuleCard(QFrame):
             return spin
 
         if opt.type is float:
-            spin = QDoubleSpinBox()
+            spin = QtWidgets.QDoubleSpinBox()
             spin.setRange(float(opt.min_value or 0.0), float(opt.max_value or 1e9))
             spin.setSingleStep(float(opt.step or 0.1))
             spin.setDecimals(3)
@@ -264,17 +251,17 @@ class RuleCard(QFrame):
             return spin
 
         # Fallback: read-only label showing the current value.
-        label = QLabel(str(current))
+        label = QtWidgets.QLabel(str(current))
         label.setStyleSheet(f"color: {PALETTE['text_dim']};")
         return label
 
-    def _buildFooter(self) -> QHBoxLayout:
+    def _buildFooter(self) -> QtWidgets.QHBoxLayout:
         """Build the footer row: fix button + fix availability note."""
-        layout = QHBoxLayout()
+        layout = QtWidgets.QHBoxLayout()
         layout.setSpacing(8)
 
         fix_available = self._fixAvailable()
-        self._fixButton = QPushButton("Auto-fix…")
+        self._fixButton = QtWidgets.QPushButton("Auto-fix…")
         self._fixButton.setObjectName("primaryButton")
         self._fixButton.setEnabled(fix_available)
         if fix_available:
@@ -285,7 +272,7 @@ class RuleCard(QFrame):
         layout.addWidget(self._fixButton)
 
         if not fix_available:
-            note = QLabel("No auto-fix available")
+            note = QtWidgets.QLabel("No auto-fix available")
             note.setStyleSheet(f"color: {PALETTE['text_dim']}; font-size: 11px;")
             layout.addWidget(note)
 

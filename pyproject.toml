@@ -10,6 +10,12 @@ description = "Extensive, application-agnostic asset validation framework — A 
 readme = "README.md"
 license = { file = "LICENSE" }
 
+# Runtime note: this package hard-depends on `gt.runtime` (HostType /
+# RuntimeDetector), which is NOT published to PyPI — it ships in the
+# `gt.globals` Envoy source Bundle. Run Python through the dispatcher
+# (`envoy python ...`) so the bundle's `py` directory is on PYTHONPATH.
+# See the README "Requirements" section.
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8",

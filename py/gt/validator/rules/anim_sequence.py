@@ -12,7 +12,7 @@ import logging
 
 from gt.runtime import HostType
 
-from ..env import loadUnrealAsset
+from ..metadata_keys import ANIM_LENGTH, NUM_FRAMES
 from ..registry import registry
 from .base import AbstractRule, Severity, ValidationResult
 
@@ -49,38 +49,34 @@ class AnimSequenceFrameCountRule(AbstractRule):
             A :class:`ValidationResult` indicating whether the frame count is within limits.
 
         """
+        # Use the context abstraction to collect metadata instead of loading
+        # the live Unreal object.
         try:
-            asset = loadUnrealAsset(asset_path)
-        except Exception as exc:  # noqa: BLE001 - Unreal bridge safety
-            return self._makeSkipped(asset_path, f"Validation error: {exc}")
-        import unreal  # noqa: PLC0415 - deferred Unreal import
+            meta = (
+                self._validation_context.collect(asset_path)
+                if self._validation_context is not None
+                else None
+            )
+        except (AttributeError, TypeError):
+            meta = None
 
-        if not isinstance(asset, unreal.AnimSequence):
+        if meta is None:
             return self._makeSkipped(
-                asset_path, f"Not an AnimSequence (got {type(asset).__name__})."
+                asset_path,
+                "AnimSequence frame-count validation requires Unreal Engine host "
+                "or filesystem access.",
             )
 
         try:
             max_frames = self.config.get("max_anim_sequence_frame_count", 1800)
 
-            # Access frame count via Unreal API
-            num_frames = getattr(asset, "num_frames", None) or getattr(asset, "frames", None)
-            if num_frames is None:
-                try:
-                    num_frames = asset.get_editor_property(
-                        "num_frames"
-                    ) or asset.get_editor_property("frame_count")
-                except Exception as exc:  # noqa: BLE001 - Unreal bridge safety
-                    return self._makeSkipped(asset_path, f"Could not read frame count: {exc}")
-
-            if num_frames is None or (isinstance(num_frames, int) and num_frames <= 0):
-                # Fallback: estimate from animation length
-                try:
-                    anim_length = getattr(asset, "anim_length", 1.0)
-                    fps = 30.0  # Default FPS
-                    num_frames = max(1, int(round(anim_length * fps)))
-                except Exception as exc:  # noqa: BLE001 - Unreal bridge safety
-                    return self._makeSkipped(asset_path, f"Could not estimate frame count: {exc}")
+            # Read frame count from the metadata; fall back to estimating from
+            # animation length when the context did not provide it.
+            num_frames = meta.get_int(NUM_FRAMES, 0)
+            if num_frames <= 0:
+                anim_length = meta.get_float(ANIM_LENGTH, 0.0)
+                fps = 30.0  # Default FPS
+                num_frames = max(1, int(round(anim_length * fps)))
 
             if num_frames > max_frames:
                 return self._makeResult(
@@ -135,42 +131,34 @@ class AnimSequenceDurationLimitRule(AbstractRule):
             A :class:`ValidationResult` indicating whether the animation duration is within limits.
 
         """
+        # Use the context abstraction to collect metadata instead of loading
+        # the live Unreal object.
         try:
-            asset = loadUnrealAsset(asset_path)
-        except Exception as exc:  # noqa: BLE001 - Unreal bridge safety
-            return self._makeSkipped(asset_path, f"Validation error: {exc}")
-        import unreal  # noqa: PLC0415 - deferred Unreal import
+            meta = (
+                self._validation_context.collect(asset_path)
+                if self._validation_context is not None
+                else None
+            )
+        except (AttributeError, TypeError):
+            meta = None
 
-        if not isinstance(asset, unreal.AnimSequence):
+        if meta is None:
             return self._makeSkipped(
-                asset_path, f"Not an AnimSequence (got {type(asset).__name__})."
+                asset_path,
+                "AnimSequence duration validation requires Unreal Engine host "
+                "or filesystem access.",
             )
 
         try:
             max_duration = self.config.get("max_anim_sequence_duration_seconds", 60.0)
 
-            # Access animation duration via Unreal API
-            anim_length = getattr(asset, "anim_length", None) or getattr(asset, "duration", None)
-            if anim_length is None:
-                try:
-                    anim_length = asset.get_editor_property(
-                        "anim_length"
-                    ) or asset.get_editor_property("duration")
-                except Exception as exc:  # noqa: BLE001 - Unreal bridge safety
-                    return self._makeSkipped(
-                        asset_path, f"Could not read animation duration: {exc}"
-                    )
-
-            if anim_length is None or (isinstance(anim_length, float) and anim_length <= 0):
-                # Fallback: estimate from frame count
-                try:
-                    num_frames = getattr(asset, "num_frames", 180)
-                    fps = 30.0  # Default FPS
-                    anim_length = max(0.1, num_frames / fps)
-                except Exception as exc:  # noqa: BLE001 - Unreal bridge safety
-                    return self._makeSkipped(
-                        asset_path, f"Could not estimate animation duration: {exc}"
-                    )
+            # Read animation duration from the metadata; fall back to
+            # estimating from frame count when not provided.
+            anim_length = meta.get_float(ANIM_LENGTH, 0.0)
+            if anim_length <= 0:
+                num_frames = meta.get_int(NUM_FRAMES, 0)
+                fps = 30.0  # Default FPS
+                anim_length = max(0.1, num_frames / fps)
 
             if anim_length > max_duration:
                 return self._makeResult(

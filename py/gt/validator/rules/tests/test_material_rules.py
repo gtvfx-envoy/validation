@@ -1,9 +1,8 @@
 """Tests for material.py validation rules.
 
-These rules load assets via the Unreal API (``loadUnrealAsset`` / direct
-``unreal`` import) so they must degrade gracefully to a skipped result
-outside Unreal — mirroring the pattern used for StaticMesh rules in
-``test_rules.py``.
+These rules read asset data exclusively through the ValidationContext
+abstraction; outside Unreal they evaluate against whatever metadata the
+context provides.
 
 Also regression-proofs the ``__init__`` signature fix: these rule classes
 previously overrode ``__init__`` with an incompatible ``context: HostType``
@@ -24,8 +23,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import unittest
+from unittest.mock import patch
+
+from gt.runtime import HostType  # type: ignore
 
 from gt.validator.config import Config  # type: ignore
+from gt.validator.context.base import AssetMetadata, ValidationContext  # type: ignore
 from gt.validator.context.filesystem import FilesystemContext  # type: ignore
 from gt.validator.rules.material import (  # type: ignore
     MaterialComplexityRule,
@@ -34,12 +37,32 @@ from gt.validator.rules.material import (  # type: ignore
 )
 
 
+class _FakeMetadataContext(ValidationContext):
+    """Minimal ValidationContext stub returning one pre-built AssetMetadata."""
+
+    def __init__(self, metadata: AssetMetadata) -> None:
+        self._metadata = metadata
+
+    def isAvailable(self) -> bool:
+        """Return True; this stub is always usable in tests."""
+        return True
+
+    def collect(self, asset_path: str) -> AssetMetadata:
+        """Return the pre-built metadata regardless of asset_path."""
+        return self._metadata
+
+
 class TestMaterialSlotCountRule(unittest.TestCase):
-    """Test MaterialSlotCountRule (Unreal-only; skips outside Unreal)."""
+    """Test MaterialSlotCountRule (metadata-driven)."""
 
     def setUp(self) -> None:
         self.config = Config()
         self.context = FilesystemContext()
+        self._host_patcher = patch("gt.runtime.getCurrentHost", return_value=HostType.UNREAL)
+        self._host_patcher.start()
+
+    def tearDown(self) -> None:
+        self._host_patcher.stop()
 
     def test_constructs_with_validation_context_keyword(self) -> None:
         """Regression: must accept validation_context= as ValidationRunner passes it."""
@@ -51,19 +74,42 @@ class TestMaterialSlotCountRule(unittest.TestCase):
         rule = MaterialSlotCountRule(self.config, validation_context=self.context)
         self.assertEqual(type(rule).context, rule.context)
 
-    def test_skips_outside_unreal(self) -> None:
+    def test_no_metadata_passes(self) -> None:
         rule = MaterialSlotCountRule(self.config, validation_context=self.context)
         result = rule.validate("/Game/Materials/M_Hero.uasset")
         self.assertTrue(result.passed)
-        self.assertTrue(result.skipped)
+
+    def test_validates_with_metadata(self) -> None:
+        meta = AssetMetadata(
+            path="/Game/Materials/M_Hero.uasset",
+            properties={"material_slot_count": 2},
+        )
+        rule = MaterialSlotCountRule(self.config, validation_context=_FakeMetadataContext(meta))
+        result = rule.validate("/Game/Materials/M_Hero.uasset")
+        self.assertTrue(result.passed)
+        self.assertFalse(result.skipped)
+
+    def test_fails_on_excessive_slots(self) -> None:
+        meta = AssetMetadata(
+            path="/Game/Materials/M_Hero.uasset",
+            properties={"material_slot_count": 10},
+        )
+        rule = MaterialSlotCountRule(self.config, validation_context=_FakeMetadataContext(meta))
+        result = rule.validate("/Game/Materials/M_Hero.uasset")
+        self.assertFalse(result.passed)
 
 
 class TestMaterialComplexityRule(unittest.TestCase):
-    """Test MaterialComplexityRule (Unreal-only; skips outside Unreal)."""
+    """Test MaterialComplexityRule (metadata-driven)."""
 
     def setUp(self) -> None:
         self.config = Config()
         self.context = FilesystemContext()
+        self._host_patcher = patch("gt.runtime.getCurrentHost", return_value=HostType.UNREAL)
+        self._host_patcher.start()
+
+    def tearDown(self) -> None:
+        self._host_patcher.stop()
 
     def test_constructs_with_validation_context_keyword(self) -> None:
         """Regression: must accept validation_context= as ValidationRunner passes it."""
@@ -75,19 +121,62 @@ class TestMaterialComplexityRule(unittest.TestCase):
         rule = MaterialComplexityRule(self.config, validation_context=self.context)
         self.assertEqual(type(rule).context, rule.context)
 
-    def test_skips_outside_unreal(self) -> None:
+    def test_no_metadata_skips(self) -> None:
         rule = MaterialComplexityRule(self.config, validation_context=self.context)
         result = rule.validate("/Game/Materials/M_Hero.uasset")
         self.assertTrue(result.passed)
         self.assertTrue(result.skipped)
 
+    def test_validates_with_metadata(self) -> None:
+        meta = AssetMetadata(
+            path="/Game/Materials/M_Hero.uasset",
+            properties={"blend_mode": "OPAQUE"},
+        )
+        rule = MaterialComplexityRule(self.config, validation_context=_FakeMetadataContext(meta))
+        result = rule.validate("/Game/Materials/M_Hero.uasset")
+        self.assertTrue(result.passed)
+        self.assertFalse(result.skipped)
+
+    def test_fails_on_translucent(self) -> None:
+        meta = AssetMetadata(
+            path="/Game/Materials/M_Hero.uasset",
+            properties={"blend_mode": "TRANSLUCENT"},
+        )
+        rule = MaterialComplexityRule(self.config, validation_context=_FakeMetadataContext(meta))
+        result = rule.validate("/Game/Materials/M_Hero.uasset")
+        self.assertFalse(result.passed)
+
+
+class _FakePackageBlendModeContext(ValidationContext):
+    """Stub context exposing collectPackageBlendModes for package-scope tests."""
+
+    def __init__(self, blend_modes: list[str]) -> None:
+        self._blend_modes = blend_modes
+
+    def isAvailable(self) -> bool:
+        """Return True; this stub is always usable in tests."""
+        return True
+
+    def collect(self, asset_path: str) -> AssetMetadata:
+        """Return empty metadata; package tests use collectPackageBlendModes."""
+        return AssetMetadata(path=asset_path)
+
+    def collectPackageBlendModes(self, package_path: str) -> list[str]:
+        """Return the pre-built blend-mode list."""
+        return self._blend_modes
+
 
 class TestMaxTranslucentMaterialsRule(unittest.TestCase):
-    """Test MaxTranslucentMaterialsRule (Unreal-only; skips outside Unreal)."""
+    """Test MaxTranslucentMaterialsRule (package-scope, metadata-driven)."""
 
     def setUp(self) -> None:
         self.config = Config()
         self.context = FilesystemContext()
+        self._host_patcher = patch("gt.runtime.getCurrentHost", return_value=HostType.UNREAL)
+        self._host_patcher.start()
+
+    def tearDown(self) -> None:
+        self._host_patcher.stop()
 
     def test_constructs_with_validation_context_keyword(self) -> None:
         """Regression: must accept validation_context= as ValidationRunner passes it."""
@@ -99,11 +188,25 @@ class TestMaxTranslucentMaterialsRule(unittest.TestCase):
         rule = MaxTranslucentMaterialsRule(self.config, validation_context=self.context)
         self.assertEqual(type(rule).context, rule.context)
 
-    def test_skips_outside_unreal(self) -> None:
+    def test_no_package_metadata_skips(self) -> None:
         rule = MaxTranslucentMaterialsRule(self.config, validation_context=self.context)
         result = rule.validate("/Game/Levels/L_Hangar")
         self.assertTrue(result.passed)
         self.assertTrue(result.skipped)
+
+    def test_validates_with_package_metadata(self) -> None:
+        ctx = _FakePackageBlendModeContext(["OPAQUE", "TRANSLUCENT"])
+        rule = MaxTranslucentMaterialsRule(self.config, validation_context=ctx)
+        result = rule.validate("/Game/Levels/L_Hangar")
+        self.assertTrue(result.passed)
+        self.assertFalse(result.skipped)
+
+    def test_fails_when_limit_exceeded(self) -> None:
+        # Default max_translucent_materials is 2; the check is strict (>).
+        ctx = _FakePackageBlendModeContext(["TRANSLUCENT", "ADDITIVE", "TRANSLUCENT"])
+        rule = MaxTranslucentMaterialsRule(self.config, validation_context=ctx)
+        result = rule.validate("/Game/Levels/L_Hangar")
+        self.assertFalse(result.passed)
 
 
 if __name__ == "__main__":

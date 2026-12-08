@@ -1,8 +1,9 @@
-"""Application-agnostic PySide6 UI layer for the GT Validation framework.
+"""Application-agnostic Qt UI layer for the GT Validation framework.
 
-This package is the **only** place in the framework that imports PySide6.
-The core (:mod:`gt.validator`) stays pure Python so it remains usable in
-Unreal, CI, and headless environments.
+This package is the **only** place in the framework that imports Qt.
+It requires the ``Qt`` compatibility shim (Qt.py), which the Envoy
+environment provides; the core (:mod:`gt.validator`) stays pure Python
+so it remains usable in Unreal, CI, and headless environments.
 
 Public API::
 
@@ -22,6 +23,15 @@ Widgets are re-exported from :mod:`gt.validator.ui.widgets`.
 from __future__ import annotations
 
 import sys
+
+try:
+    import Qt  # noqa: F401
+except ImportError as _exc:
+    raise ImportError(
+        "gt.validator.ui requires the 'Qt' compatibility shim (Qt.py). "
+        "Inside the Envoy environment run via `envoy python`; otherwise "
+        "install it with `pip install Qt.py`."
+    ) from _exc
 
 from .bridge import EventBridge
 from .styles import GLOBAL_QSS, PALETTE, severityColor
@@ -63,9 +73,9 @@ def run(config=None) -> int:
         The exit code from ``QApplication.exec()``.
 
     """
-    from PySide6.QtWidgets import QApplication
+    from Qt import QtWidgets
 
-    app = QApplication.instance() or QApplication(sys.argv)
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
     app.setStyleSheet(GLOBAL_QSS)
 
     win = MainWindow(config=config)

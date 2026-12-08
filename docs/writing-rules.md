@@ -182,6 +182,14 @@ def validate(self, asset_path: str) -> ValidationResult:
         return self._makeFailure(...)
 ```
 
+### Enabling / Disabling a Rule
+
+Every rule can be switched off through config using the ``require_{name}``
+convention — e.g. setting ``"require_my_rule": false`` in the JSON config file
+disables the rule named ``my_rule`` without touching rule code. A rule may
+override the default key by setting the ``enabled_config_key`` class attribute.
+``AbstractRule.isEnabled()`` combines this flag with the host-context match.
+
 ## Step 4b: Provide an Auto-Fix (Optional)
 
 If your rule can self-repair a failure, override ``fix()``. The UI and CLI
