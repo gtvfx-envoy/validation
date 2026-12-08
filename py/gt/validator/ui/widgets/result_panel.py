@@ -131,9 +131,7 @@ class FailureCard(QtWidgets.QFrame):
         table.setMaximumHeight(180)
 
         for row, item in enumerate(self._result.items):
-            for col, value in enumerate(
-                [item.label, item.actual, item.expected, item.detail]
-            ):
+            for col, value in enumerate([item.label, item.actual, item.expected, item.detail]):
                 cell = QtWidgets.QTableWidgetItem(str(value))
                 if col == 0:
                     cell.setFont(cell.font())
@@ -153,9 +151,7 @@ class FailureCard(QtWidgets.QFrame):
         if fix_available:
             btn = QtWidgets.QPushButton("Auto-fix…")
             btn.setObjectName("primaryButton")
-            btn.clicked.connect(
-                lambda: self.fixRequested.emit(self._rule, self._result)
-            )
+            btn.clicked.connect(lambda: self.fixRequested.emit(self._rule, self._result))
             layout.addWidget(btn)
         else:
             note = QtWidgets.QLabel("No auto-fix available for this rule.")
@@ -256,20 +252,15 @@ class ResultPanel(QtWidgets.QFrame):
         failed = sum(1 for r in results if not r.passed and not r.skipped)
         skipped = sum(1 for r in results if r.skipped)
         errors = sum(
-            1
-            for r in results
-            if not r.passed and not r.skipped and r.severity == Severity.ERROR
+            1 for r in results if not r.passed and not r.skipped and r.severity == Severity.ERROR
         )
         warnings = sum(
-            1
-            for r in results
-            if not r.passed and not r.skipped and r.severity == Severity.WARNING
+            1 for r in results if not r.passed and not r.skipped and r.severity == Severity.WARNING
         )
 
         if failed == 0:
             self._summary.setText(
-                f"✓ All {total} checks passed "
-                f"({passed} passed, {skipped} skipped)"
+                f"✓ All {total} checks passed ({passed} passed, {skipped} skipped)"
             )
             self._summary.setStyleSheet(
                 f"padding: 8px 12px; background-color: {PALETTE['pass']}; "
@@ -291,9 +282,7 @@ class ResultPanel(QtWidgets.QFrame):
             rule = rules_by_name.get(result.rule_name)
             card = FailureCard(result, rule=rule, parent=self._container)
             card.fixRequested.connect(self.fixRequested)
-            self._containerLayout.insertWidget(
-                self._containerLayout.count() - 1, card
-            )
+            self._containerLayout.insertWidget(self._containerLayout.count() - 1, card)
 
     def clear(self) -> None:
         """Clear all results and reset the summary."""

@@ -518,9 +518,7 @@ class ValidationRunner:
                 processed_assets,
                 len(assets),
             )
-            self.event_bus.emit(
-                "run_cancelled", processed=processed_assets, total=len(assets)
-            )
+            self.event_bus.emit("run_cancelled", processed=processed_assets, total=len(assets))
 
         duration = (time.perf_counter() - t0) * 1000
         report = ValidationReport(

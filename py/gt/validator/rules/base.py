@@ -259,8 +259,7 @@ class AbstractRule(ABC):
 
         if not matches_host(getattr(type(self), "context", None), current_host):
             logger.debug(
-                "[Rule] %s skipped — context mismatch (rule declares %r, "
-                "current host is %r).",
+                "[Rule] %s skipped — context mismatch (rule declares %r, current host is %r).",
                 self.name,
                 getattr(type(self), "context", None),
                 current_host,

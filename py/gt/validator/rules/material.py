@@ -63,8 +63,7 @@ class MaterialSlotCountRule(AbstractRule):
         if meta is None:
             return self._makeSkipped(
                 asset_path,
-                "Material slot validation requires Unreal Engine host or "
-                "filesystem access.",
+                "Material slot validation requires Unreal Engine host or filesystem access.",
             )
 
         try:
@@ -143,8 +142,7 @@ class MaterialComplexityRule(AbstractRule):
         if not blend_mode:
             return self._makeSkipped(
                 asset_path,
-                "Material complexity check requires blend-mode metadata from "
-                "the current context.",
+                "Material complexity check requires blend-mode metadata from the current context.",
             )
 
         is_translucent = "TRANSLUCENT" in blend_mode
@@ -235,7 +233,8 @@ class MaxTranslucentMaterialsRule(AbstractRule):
             )
 
         translucent_count = sum(
-            1 for blend_mode in package_blend_modes
+            1
+            for blend_mode in package_blend_modes
             if "TRANSLUCENT" in blend_mode or "ADDITIVE" in blend_mode
         )
 

@@ -94,8 +94,7 @@ class FixDialog(QtWidgets.QDialog):
             self._fix_result = self._rule.fix(self._result.asset_path, dry_run=True)
         except NotImplementedError:
             self._preview.setPlainText(
-                "This rule does not support auto-fix.\n"
-                "No preview is available."
+                "This rule does not support auto-fix.\nNo preview is available."
             )
             return
         except Exception as exc:

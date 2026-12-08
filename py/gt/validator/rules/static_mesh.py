@@ -213,8 +213,7 @@ class StaticMeshBoundsRule(AbstractRule):
         if meta is None:
             return self._makeSkipped(
                 asset_path,
-                "StaticMesh bounds validation requires Unreal Engine host or "
-                "filesystem access.",
+                "StaticMesh bounds validation requires Unreal Engine host or filesystem access.",
             )
 
         try:

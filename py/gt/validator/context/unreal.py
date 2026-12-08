@@ -168,9 +168,7 @@ class UnrealContext(ValidationContext):
                 if mesh is not None:
                     lod_count = mesh.get_num_lods()
                     properties[mk.LOD_COUNT] = int(lod_count)
-                    properties[mk.LOD_SCREEN_SIZES] = list(
-                        mesh.get_lod_screen_sizes() or []
-                    )
+                    properties[mk.LOD_SCREEN_SIZES] = list(mesh.get_lod_screen_sizes() or [])
                     if asset_class == "SkeletalMesh":
                         properties[mk.BONE_COUNT] = self._getBoneCount(mesh)
                     self._collectMaterialSlotCount(mesh, properties)

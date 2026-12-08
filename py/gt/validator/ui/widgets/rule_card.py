@@ -113,8 +113,9 @@ class RuleCard(QtWidgets.QFrame):
 
         name_label = QtWidgets.QLabel(self._ruleName())
         name_label.setStyleSheet("font-size: 15px; font-weight: bold;")
-        name_label.setSizePolicy(name_label.sizePolicy().horizontalPolicy(),
-                                 name_label.sizePolicy().verticalPolicy())
+        name_label.setSizePolicy(
+            name_label.sizePolicy().horizontalPolicy(), name_label.sizePolicy().verticalPolicy()
+        )
         layout.addWidget(name_label)
 
         layout.addLayout(self._buildBadges())

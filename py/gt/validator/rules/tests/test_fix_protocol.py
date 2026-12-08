@@ -28,9 +28,7 @@ class TestFailureItem(unittest.TestCase):
     """FailureItem dataclass behavior."""
 
     def test_str_with_all_fields(self) -> None:
-        item = FailureItem(
-            label="File size", actual="72 MB", expected="<= 50 MB"
-        )
+        item = FailureItem(label="File size", actual="72 MB", expected="<= 50 MB")
         s = str(item)
         self.assertIn("File size", s)
         self.assertIn("actual=72 MB", s)

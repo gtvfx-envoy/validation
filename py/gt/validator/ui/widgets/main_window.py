@@ -286,9 +286,7 @@ class MainWindow(QtWidgets.QMainWindow):
             "use the fix button on a specific failure in the Results tab."
         )
 
-    def _onResultFixRequested(
-        self, rule: AbstractRule | None, result: ValidationResult
-    ) -> None:
+    def _onResultFixRequested(self, rule: AbstractRule | None, result: ValidationResult) -> None:
         """Handle a fix request from a specific failure in the results."""
         if rule is None:
             rule = self._rules_by_name.get(result.rule_name)

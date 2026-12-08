@@ -219,9 +219,7 @@ class RuleRegistry:
         if context is not None:
             # Filter by the rule's declared context using the single shared
             # implementation in gt.validator.host_filter.
-            rules = [
-                r for r in rules if matches_host(getattr(r, "context", None), context)
-            ]
+            rules = [r for r in rules if matches_host(getattr(r, "context", None), context)]
         return rules
 
     def getRulesWithContext(self) -> dict[object, list[type]]:

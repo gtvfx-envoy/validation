@@ -297,9 +297,7 @@ class TestStaticMeshMaterialSlotRule(unittest.TestCase):
         self.assertTrue(result.passed)
 
     def test_validates_with_metadata(self) -> None:
-        meta = AssetMetadata(
-            path="/Game/MyMaterial.uasset", properties={"material_slot_count": 2}
-        )
+        meta = AssetMetadata(path="/Game/MyMaterial.uasset", properties={"material_slot_count": 2})
         rule = StaticMeshMaterialSlotRule(
             self.config, validation_context=_FakeMetadataContext(meta)
         )
@@ -308,9 +306,7 @@ class TestStaticMeshMaterialSlotRule(unittest.TestCase):
         self.assertFalse(result.skipped)
 
     def test_fails_on_excessive_slots(self) -> None:
-        meta = AssetMetadata(
-            path="/Game/MyMaterial.uasset", properties={"material_slot_count": 32}
-        )
+        meta = AssetMetadata(path="/Game/MyMaterial.uasset", properties={"material_slot_count": 32})
         rule = StaticMeshMaterialSlotRule(
             self.config, validation_context=_FakeMetadataContext(meta)
         )
