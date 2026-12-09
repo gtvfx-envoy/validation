@@ -29,6 +29,7 @@ import os
 from Qt import QtCore, QtWidgets
 
 from ...config import Config
+from ...env import HAS_UNREAL
 from ...events import EventBus
 from ...registry import registry
 from ...rules.base import AbstractRule, ValidationResult
@@ -54,6 +55,7 @@ class _ValidationWorker(QtCore.QThread):
         self,
         runner: ValidationRunner,
         directory: str,
+        should_cancel=None,
         parent=None,
     ) -> None:
         """Initialise the worker.
@@ -61,17 +63,21 @@ class _ValidationWorker(QtCore.QThread):
         Args:
             runner: The ValidationRunner to use.
             directory: The directory to validate.
+            should_cancel: Optional callback polled by the runner between
+                assets; forwarding the UI's cancellation flag makes Cancel
+                actually stop the run.
             parent: Optional QtCore.Qt parent.
 
         """
         super().__init__(parent)
         self._runner = runner
         self._directory = directory
+        self._should_cancel = should_cancel
 
     def run(self) -> None:
         """Execute the validation and emit the result."""
         try:
-            report = self._runner.runAndReport(self._directory)
+            report = self._runner.runAndReport(self._directory, should_cancel=self._should_cancel)
             self.finished.emit(report, None)
         except Exception as exc:
             self.finished.emit(None, str(exc))
@@ -107,6 +113,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self._worker: _ValidationWorker | None = None
         self._rules: list[AbstractRule] = []
         self._rules_by_name: dict[str, AbstractRule] = {}
+        self._cancel_requested = False
+        self._close_deferred = False
 
         self.setWindowTitle("GT Validation")
         self.resize(900, 640)
@@ -193,6 +201,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._ruleList.fixRequested.connect(self._onFixRequested)
         self._resultPanel.fixRequested.connect(self._onResultFixRequested)
         self._ruleList.optionChanged.connect(self._onOptionChanged)
+        self._ruleList.enabledChanged.connect(self._onRuleEnabledChanged)
 
     # ── Slots ────────────────────────────────────────────────────────────── #
     def _browseDirectory(self) -> None:
@@ -201,16 +210,44 @@ class MainWindow(QtWidgets.QMainWindow):
         if path:
             self._dirEdit.setText(path)
 
+    @staticmethod
+    def _isUnrealVirtualPath(directory: str) -> bool:
+        """Return True when *directory* is an Unreal content-browser path.
+
+        Mirrors the runner's directory dispatch: a path starting with ``/``
+        that does not exist on disk is a virtual Unreal content path.
+
+        Args:
+            directory: The directory string entered by the user.
+
+        Returns:
+            ``True`` for virtual Unreal paths (e.g. ``/Game/Assets``).
+
+        """
+        return directory.startswith("/") and not os.path.isdir(directory)
+
     def _startValidation(self) -> None:
-        """Kick off a validation run on a background thread."""
+        """Kick off a validation run.
+
+        Unreal SDK calls (``EditorAssetLibrary`` and friends) are not
+        thread-safe and must execute on the host's main thread, so runs
+        targeting virtual Unreal content paths execute inline on the GUI
+        thread. Filesystem directories use a background :class:`QThread`,
+        which is safe for thread-safe filesystem work.
+        """
         directory = self._dirEdit.text().strip()
         if not directory:
             self.statusBar().showMessage("Please enter a directory to validate.")
             return
-        if not os.path.isdir(directory):
+        # Virtual Unreal paths are handled by the runner's directory
+        # dispatch when Unreal is available — do not reject them here.
+        if not os.path.isdir(directory) and not (
+            HAS_UNREAL and self._isUnrealVirtualPath(directory)
+        ):
             self.statusBar().showMessage(f"Directory not found: {directory}")
             return
 
+        self._cancel_requested = False
         self._runButton.setEnabled(False)
         self._cancelButton.setEnabled(True)
         self._progress.setValue(0)
@@ -222,19 +259,43 @@ class MainWindow(QtWidgets.QMainWindow):
             max_workers=1,  # serial — safe across all hosts
             event_bus=self._event_bus,
         )
-        self._worker = _ValidationWorker(runner, directory, parent=self)
+
+        if HAS_UNREAL and self._isUnrealVirtualPath(directory):
+            # Keep host SDK operations on the host's main thread instead of
+            # calling Unreal APIs from a QThread.
+            try:
+                report = runner.runAndReport(directory, should_cancel=self._shouldCancelRequested)
+            except Exception as exc:  # noqa: BLE001 - surface as a failed run
+                self._onWorkerFinished(None, str(exc))
+                return
+            self._onWorkerFinished(report, None)
+            return
+
+        self._worker = _ValidationWorker(
+            runner, directory, should_cancel=self._shouldCancelRequested, parent=self
+        )
         self._worker.finished.connect(self._onWorkerFinished)
         self._worker.start()
+
+    def _shouldCancelRequested(self) -> bool:
+        """Return True once the user has requested cancellation.
+
+        Passed to the runner as its ``should_cancel`` callback so Cancel
+        actually stops processing between assets.
+
+        Returns:
+            ``True`` if cancellation was requested.
+
+        """
+        return self._cancel_requested
 
     def _cancelValidation(self) -> None:
         """Request cancellation of the running validation."""
         self.statusBar().showMessage("Cancelling…")
-        # The runner checks should_cancel between assets; we signal via the
-        # worker's runner. For now, we just note the intent — a full
-        # cancellation hook would be wired through the runner's
-        # should_cancel callback.
-        if self._worker is not None:
-            self._worker.runner_cancel_requested = True
+        # The flag is read by the runner's should_cancel callback between
+        # assets; forward it through every execution path (inline and
+        # QThread-backed) via _shouldCancelRequested.
+        self._cancel_requested = True
 
     def _onWorkerFinished(self, report, error) -> None:
         """Handle worker completion (runs on the GUI thread)."""
@@ -303,6 +364,25 @@ class MainWindow(QtWidgets.QMainWindow):
         self._config.set(key, value)
         self.statusBar().showMessage(f"Option '{key}' set to {value!r}")
 
+    def _onRuleEnabledChanged(self, rule: AbstractRule, enabled: bool) -> None:
+        """Persist a rule enable-toggle change to the shared config.
+
+        The runner constructs its rules from this config on every run, so
+        writing ``enabled_config_key``/``require_{name}`` here makes the
+        displayed selection control the actual validation run.
+
+        Args:
+            rule: The rule whose toggle changed.
+            enabled: New enable state.
+
+        """
+        name = getattr(rule, "name", "")
+        if not name:
+            return
+        key = getattr(rule, "enabled_config_key", "") or f"require_{name}"
+        self._config.set(key, enabled)
+        self.statusBar().showMessage(f"Rule '{name}' {'enabled' if enabled else 'disabled'}.")
+
     # ── Results ──────────────────────────────────────────────────────────── #
     def _populateResults(self, report) -> None:
         """Push the report's results into the result panel.
@@ -315,8 +395,29 @@ class MainWindow(QtWidgets.QMainWindow):
 
     # ── Cleanup ──────────────────────────────────────────────────────────── #
     def closeEvent(self, event) -> None:  # noqa: N802
-        """Clean up the worker thread and bridge on close."""
+        """Clean up the worker thread and bridge on close.
+
+        Destroying a *running* QThread can abort the process, so if the
+        worker cannot be stopped within the wait timeout, the close is
+        deferred until the worker emits its finished signal.
+
+        """
         if self._worker is not None and self._worker.isRunning():
-            self._worker.wait(2000)
+            self._cancel_requested = True
+            if not self._worker.wait(2000):
+                if not self._close_deferred:
+                    self._close_deferred = True
+                    self.statusBar().showMessage(
+                        "Validation still running — closing after it stops…"
+                    )
+                    self._worker.finished.connect(self._closeAfterWorker)
+                event.ignore()
+                return
+        self._close_deferred = False
         self._bridge.disconnect()
         super().closeEvent(event)
+
+    def _closeAfterWorker(self, *_args) -> None:
+        """Close the window once a deferred worker has stopped."""
+        self._close_deferred = False
+        self.close()

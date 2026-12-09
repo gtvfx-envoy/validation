@@ -443,7 +443,16 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 2
-        return run()
+        # Load the selected configuration (same env fallback as the CLI
+        # path) so 'validate --ui --config project.json' honours the
+        # project's validation limits and enable flags.
+        ui_config_path = args.config or os.environ.get("VALIDATOR_CONFIG_PATH")
+        try:
+            ui_config = Config(config_path=ui_config_path)
+        except (ValueError, OSError) as exc:
+            print(f"[CLI] ERROR: {exc}", file=sys.stderr)
+            return 2
+        return run(config=ui_config)
 
     if args.dryRun:
         return _dryRun(args)

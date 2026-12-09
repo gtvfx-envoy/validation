@@ -55,10 +55,13 @@ class TestAnimSequenceFrameCountRule(unittest.TestCase):
     def tearDown(self) -> None:
         self._host_patcher.stop()
 
-    def test_no_metadata_passes(self) -> None:
+    def test_no_metadata_skips(self) -> None:
+        # Missing frame-count and length metadata must skip, not fabricate
+        # a one-frame animation and certify success.
         rule = AnimSequenceFrameCountRule(self.config, validation_context=self.context)
         result = rule.validate("/Game/Anims/AS_Run.uasset")
         self.assertTrue(result.passed)
+        self.assertTrue(result.skipped)
 
     def test_validates_with_metadata(self) -> None:
         meta = AssetMetadata(

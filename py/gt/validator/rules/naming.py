@@ -216,8 +216,18 @@ class PrefixConventionRule(AbstractRule):
             fix_hint="Ensure the path is a valid Unreal content path like '/Game/Assets/MyAsset'.",
         )
 
+    #: Extensions of Unreal cooked/editor package files. A raw filesystem
+    #: rename of these breaks serialized package/object names, references,
+    #: and redirectors — such fixes must go through the editor instead.
+    _UNREAL_PACKAGE_EXTENSIONS = frozenset({".uasset", ".umap"})
+
     def fix(self, asset_path: str, dry_run: bool = True) -> FixResult:
         """Rename the file to add the required prefix for its extension.
+
+        Raw Unreal-package files (``.uasset``/``.umap``) are rejected: a
+        filesystem rename does not update serialized package/object names,
+        references, or redirectors. Rename those inside the Unreal Editor
+        (redirector-aware rename toollet) instead.
 
         Args:
             asset_path: Filesystem path of the asset to fix.
@@ -227,6 +237,20 @@ class PrefixConventionRule(AbstractRule):
             A :class:`FixResult` describing the rename (or the dry-run preview).
 
         """
+        filename = os.path.basename(asset_path)
+        _, ext = os.path.splitext(filename)
+        if ext.lower() in self._UNREAL_PACKAGE_EXTENSIONS:
+            return FixResult(
+                success=False,
+                mode="dry-run" if dry_run else "apply",
+                message=(
+                    f"Refusing to rename Unreal package file '{filename}' on disk — "
+                    "a raw os.rename breaks package references, object names, and "
+                    "redirectors. Rename the asset inside the Unreal Editor "
+                    "(redirector-aware rename toollet) instead."
+                ),
+            )
+
         if not os.path.isfile(asset_path):
             return FixResult(
                 success=False,

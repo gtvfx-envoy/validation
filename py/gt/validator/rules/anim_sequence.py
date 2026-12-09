@@ -70,11 +70,24 @@ class AnimSequenceFrameCountRule(AbstractRule):
         try:
             max_frames = self.config.get("max_anim_sequence_frame_count", 1800)
 
-            # Read frame count from the metadata; fall back to estimating from
+            # Require at least one usable animation measurement — a failed
+            # metadata query or unrelated asset class must skip rather than
+            # invent a one-frame animation and pass.
+            raw_frames = meta.properties.get(NUM_FRAMES)
+            raw_length = meta.properties.get(ANIM_LENGTH)
+            if raw_frames is None and raw_length is None:
+                return self._makeSkipped(
+                    asset_path,
+                    "No animation frame-count or length metadata available — "
+                    "cannot validate frame count.",
+                )
+
+            # Prefer the sampled frame count; fall back to estimating from
             # animation length when the context did not provide it.
-            num_frames = meta.get_int(NUM_FRAMES, 0)
-            if num_frames <= 0:
-                anim_length = meta.get_float(ANIM_LENGTH, 0.0)
+            if raw_frames is not None:
+                num_frames = max(0, int(raw_frames))
+            else:
+                anim_length = float(raw_length)
                 fps = 30.0  # Default FPS
                 num_frames = max(1, int(round(anim_length * fps)))
 
@@ -152,13 +165,25 @@ class AnimSequenceDurationLimitRule(AbstractRule):
         try:
             max_duration = self.config.get("max_anim_sequence_duration_seconds", 60.0)
 
-            # Read animation duration from the metadata; fall back to
-            # estimating from frame count when not provided.
-            anim_length = meta.get_float(ANIM_LENGTH, 0.0)
-            if anim_length <= 0:
-                num_frames = meta.get_int(NUM_FRAMES, 0)
+            # Require a usable duration or frame count — a failed metadata
+            # query must not certify that an animation meets the limit.
+            raw_length = meta.properties.get(ANIM_LENGTH)
+            raw_frames = meta.properties.get(NUM_FRAMES)
+            if raw_length is None and raw_frames is None:
+                return self._makeSkipped(
+                    asset_path,
+                    "No animation duration or frame-count metadata available — "
+                    "cannot validate duration.",
+                )
+
+            # Prefer the collected playback length; fall back to estimating
+            # from the frame count when not provided.
+            if raw_length is not None:
+                anim_length = float(raw_length)
+            else:
+                num_frames = max(0, int(raw_frames))
                 fps = 30.0  # Default FPS
-                anim_length = max(0.1, num_frames / fps)
+                anim_length = num_frames / fps
 
             if anim_length > max_duration:
                 return self._makeResult(

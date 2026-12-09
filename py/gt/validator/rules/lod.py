@@ -60,11 +60,24 @@ class LODCountRule(AbstractRule):
                 "LOD count validation requires Unreal Engine host or filesystem access.",
             )
 
+        # Only mesh assets carry LOD data. Missing LOD metadata (failed
+        # collection, unrelated asset class) must skip, not evaluate as zero.
+        asset_class = meta.asset_class or ""
+        if asset_class not in ("StaticMesh", "SkeletalMesh"):
+            return self._makeSkipped(
+                asset_path,
+                "LOD count check only applies to StaticMesh/SkeletalMesh assets.",
+            )
+        if LOD_COUNT not in meta.properties:
+            return self._makeSkipped(
+                asset_path,
+                "LOD count metadata is unavailable for this asset.",
+            )
+
         try:
             lod_count = meta.get_int(LOD_COUNT, 0)
             min_lods: int = self.config.get("min_lod_count", 1)
             max_lods: int = self.config.get("max_lod_count", 8)
-            asset_class = meta.asset_class or "StaticMesh"
 
             if lod_count < min_lods:
                 return self._makeResult(
@@ -135,6 +148,20 @@ class LODScreenSizeRatioRule(AbstractRule):
             return self._makeSkipped(
                 asset_path,
                 "LOD screen size validation requires Unreal Engine host or filesystem access.",
+            )
+
+        # Screen-size data only exists for StaticMesh with collected LOD
+        # metadata; an empty properties dict must not report success.
+        asset_class = meta.asset_class or ""
+        if asset_class != "StaticMesh":
+            return self._makeSkipped(
+                asset_path,
+                "LOD screen size check only applies to StaticMesh assets.",
+            )
+        if LOD_COUNT not in meta.properties:
+            return self._makeSkipped(
+                asset_path,
+                "LOD count metadata is unavailable for this asset.",
             )
 
         try:

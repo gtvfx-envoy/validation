@@ -263,22 +263,40 @@ class TestStaticMeshLODCountRule(unittest.TestCase):
     def tearDown(self) -> None:
         self._host_patcher.stop()
 
-    def test_no_metadata_fails(self) -> None:
-        # The default min_lod_count is 1, so a mesh reporting 0 LODs fails.
+    def test_no_metadata_skips(self) -> None:
+        # Missing LOD metadata (failed collection or unrelated asset class)
+        # must skip rather than evaluate as a measured zero.
         rule = StaticMeshLODCountRule(self.config, validation_context=self.context)
         result = rule.validate("/Game/MyMesh.uasset")
-        self.assertFalse(result.passed)
-        self.assertFalse(result.skipped)
+        self.assertTrue(result.skipped)
+
+    def test_unrelated_asset_class_skips(self) -> None:
+        meta = AssetMetadata(
+            path="/Game/Tex/T_Rock.uasset",
+            asset_class="Texture2D",
+            properties={"lod_count": 0},
+        )
+        rule = StaticMeshLODCountRule(self.config, validation_context=_FakeMetadataContext(meta))
+        result = rule.validate("/Game/Tex/T_Rock.uasset")
+        self.assertTrue(result.skipped)
 
     def test_validates_with_metadata(self) -> None:
-        meta = AssetMetadata(path="/Game/MyMesh.uasset", properties={"lod_count": 3})
+        meta = AssetMetadata(
+            path="/Game/MyMesh.uasset",
+            asset_class="StaticMesh",
+            properties={"lod_count": 3},
+        )
         rule = StaticMeshLODCountRule(self.config, validation_context=_FakeMetadataContext(meta))
         result = rule.validate("/Game/MyMesh.uasset")
         self.assertTrue(result.passed)
         self.assertFalse(result.skipped)
 
     def test_fails_on_too_many_lods(self) -> None:
-        meta = AssetMetadata(path="/Game/MyMesh.uasset", properties={"lod_count": 50})
+        meta = AssetMetadata(
+            path="/Game/MyMesh.uasset",
+            asset_class="StaticMesh",
+            properties={"lod_count": 50},
+        )
         rule = StaticMeshLODCountRule(self.config, validation_context=_FakeMetadataContext(meta))
         result = rule.validate("/Game/MyMesh.uasset")
         self.assertFalse(result.passed)
@@ -291,13 +309,30 @@ class TestStaticMeshMaterialSlotRule(unittest.TestCase):
         self.config = Config()
         self.context = FilesystemContext()
 
-    def test_no_metadata_passes(self) -> None:
+    def test_no_metadata_skips(self) -> None:
+        # An absent MATERIAL_SLOT_COUNT is unknown data, not a measured zero.
         rule = StaticMeshMaterialSlotRule(self.config, validation_context=self.context)
         result = rule.validate("/Game/MyMaterial.uasset")
-        self.assertTrue(result.passed)
+        self.assertTrue(result.skipped)
+
+    def test_unrelated_asset_class_skips(self) -> None:
+        meta = AssetMetadata(
+            path="/Game/Materials/M_Hero.uasset",
+            asset_class="Material",
+            properties={"material_slot_count": 0},
+        )
+        rule = StaticMeshMaterialSlotRule(
+            self.config, validation_context=_FakeMetadataContext(meta)
+        )
+        result = rule.validate("/Game/Materials/M_Hero.uasset")
+        self.assertTrue(result.skipped)
 
     def test_validates_with_metadata(self) -> None:
-        meta = AssetMetadata(path="/Game/MyMaterial.uasset", properties={"material_slot_count": 2})
+        meta = AssetMetadata(
+            path="/Game/MyMaterial.uasset",
+            asset_class="StaticMesh",
+            properties={"material_slot_count": 2},
+        )
         rule = StaticMeshMaterialSlotRule(
             self.config, validation_context=_FakeMetadataContext(meta)
         )
@@ -306,7 +341,11 @@ class TestStaticMeshMaterialSlotRule(unittest.TestCase):
         self.assertFalse(result.skipped)
 
     def test_fails_on_excessive_slots(self) -> None:
-        meta = AssetMetadata(path="/Game/MyMaterial.uasset", properties={"material_slot_count": 32})
+        meta = AssetMetadata(
+            path="/Game/MyMaterial.uasset",
+            asset_class="StaticMesh",
+            properties={"material_slot_count": 32},
+        )
         rule = StaticMeshMaterialSlotRule(
             self.config, validation_context=_FakeMetadataContext(meta)
         )
@@ -323,6 +362,15 @@ class TestOverdrawHeuristicRule(unittest.TestCase):
 
     def test_skips_outside_unreal(self) -> None:
         rule = OverdrawHeuristicRule(self.config, validation_context=self.context)
+        result = rule.validate("/Game/MyMaterial.uasset")
+        self.assertTrue(result.passed)
+        self.assertTrue(result.skipped)
+
+    def test_skips_without_blend_mode_metadata(self) -> None:
+        # Without collected blend-mode metadata the rule must skip rather
+        # than certify a pass.
+        meta = AssetMetadata(path="/Game/MyMaterial.uasset", asset_class="Material")
+        rule = OverdrawHeuristicRule(self.config, validation_context=_FakeMetadataContext(meta))
         result = rule.validate("/Game/MyMaterial.uasset")
         self.assertTrue(result.passed)
         self.assertTrue(result.skipped)

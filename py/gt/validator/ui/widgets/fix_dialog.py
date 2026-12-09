@@ -82,9 +82,12 @@ class FixDialog(QtWidgets.QDialog):
         buttons = QtWidgets.QDialogButtonBox(
             QtWidgets.QDialogButtonBox.Apply | QtWidgets.QDialogButtonBox.Cancel
         )
-        buttons.button(QtWidgets.QDialogButtonBox.Apply).setText("Apply fix")
-        buttons.button(QtWidgets.QDialogButtonBox.Apply).setObjectName("primaryButton")
-        buttons.accepted.connect(self._applyFix)
+        apply_button = buttons.button(QtWidgets.QDialogButtonBox.Apply)
+        apply_button.setText("Apply fix")
+        apply_button.setObjectName("primaryButton")
+        # ApplyRole does not emit QDialogButtonBox.accepted — connect the
+        # button's clicked signal directly so "Apply fix" invokes _applyFix.
+        apply_button.clicked.connect(self._applyFix)
         buttons.rejected.connect(self.reject)
         root.addWidget(buttons)
 

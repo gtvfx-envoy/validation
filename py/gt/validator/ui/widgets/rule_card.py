@@ -122,11 +122,32 @@ class RuleCard(QtWidgets.QFrame):
         layout.addStretch(1)
 
         self._enableCheck = QtWidgets.QCheckBox("Enabled")
-        self._enableCheck.setChecked(True)
+        self._enableCheck.setChecked(self._initiallyEnabled())
         self._enableCheck.toggled.connect(self._onToggled)
         layout.addWidget(self._enableCheck)
 
         return layout
+
+    def _initiallyEnabled(self) -> bool:
+        """Return the rule's configured enablement for the toggle's initial state.
+
+        Reads ``enabled_config_key`` or ``require_{name}`` from the shared
+        config so config-disabled rules start unchecked.
+
+        Returns:
+            ``True`` when the rule is enabled in the current config.
+
+        """
+        if self._config is None:
+            return True
+        name = getattr(self._rule, "name", "")
+        if not name:
+            return True
+        key = getattr(self._rule, "enabled_config_key", "") or f"require_{name}"
+        try:
+            return bool(self._config.get(key, True))
+        except Exception:  # noqa: BLE001 - config access must never break the UI
+            return True
 
     def _buildBadges(self) -> QtWidgets.QHBoxLayout:
         """Build the severity / category / context badge row."""

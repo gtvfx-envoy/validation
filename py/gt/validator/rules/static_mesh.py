@@ -67,6 +67,20 @@ class StaticMeshLODCountRule(AbstractRule):
                 "StaticMesh LOD validation requires Unreal Engine host or filesystem access.",
             )
 
+        # Only StaticMesh assets are in scope, and missing LOD metadata
+        # (failed collection or unrelated asset class) must skip rather
+        # than evaluate as a measured zero.
+        if (meta.asset_class or "") != "StaticMesh":
+            return self._makeSkipped(
+                asset_path,
+                "StaticMesh LOD check only applies to StaticMesh assets.",
+            )
+        if LOD_COUNT not in meta.properties:
+            return self._makeSkipped(
+                asset_path,
+                "LOD count metadata is unavailable for this asset.",
+            )
+
         try:
             lod_count = meta.get_int(LOD_COUNT, 0)
             min_lods: int = self.config.get("min_lod_count", 1)
@@ -147,6 +161,20 @@ class StaticMeshMaterialSlotRule(AbstractRule):
                 "or filesystem access.",
             )
 
+        # This rule only applies to StaticMesh assets, and an absent
+        # MATERIAL_SLOT_COUNT is unknown data, not a measured zero —
+        # skip instead of certifying a pass.
+        if (meta.asset_class or "") != "StaticMesh":
+            return self._makeSkipped(
+                asset_path,
+                "Material-slot check only applies to StaticMesh assets.",
+            )
+        if MATERIAL_SLOT_COUNT not in meta.properties:
+            return self._makeSkipped(
+                asset_path,
+                "Material slot count metadata is unavailable for this asset.",
+            )
+
         try:
             slot_count = meta.get_int(MATERIAL_SLOT_COUNT, 0)
             max_slots: int = self.config.get("max_material_slots", 4)
@@ -214,6 +242,18 @@ class StaticMeshBoundsRule(AbstractRule):
             return self._makeSkipped(
                 asset_path,
                 "StaticMesh bounds validation requires Unreal Engine host or filesystem access.",
+            )
+
+        # Unavailable bounds must not silently evaluate as a zero-size mesh —
+        # require all three extents before checking the limit.
+        if (
+            BOUNDS_EXTENT_X not in meta.properties
+            or BOUNDS_EXTENT_Y not in meta.properties
+            or BOUNDS_EXTENT_Z not in meta.properties
+        ):
+            return self._makeSkipped(
+                asset_path,
+                "Bounds extent metadata is unavailable for this asset.",
             )
 
         try:

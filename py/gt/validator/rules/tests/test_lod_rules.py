@@ -53,22 +53,41 @@ class TestLODCountRule(unittest.TestCase):
     def tearDown(self) -> None:
         self._host_patcher.stop()
 
-    def test_no_metadata_fails(self) -> None:
-        # The default min_lod_count is 1, so a mesh reporting 0 LODs fails.
+    def test_no_metadata_skips(self) -> None:
+        # Missing LOD metadata (failed collection or unrelated asset class)
+        # must skip rather than evaluate as a measured zero.
         rule = LODCountRule(self.config, validation_context=self.context)
         result = rule.validate("/Game/Meshes/SM_Rock.uasset")
-        self.assertFalse(result.passed)
-        self.assertFalse(result.skipped)
+        self.assertTrue(result.passed)
+        self.assertTrue(result.skipped)
+
+    def test_unrelated_asset_class_skips(self) -> None:
+        meta = AssetMetadata(
+            path="/Game/Tex/T_Rock.uasset",
+            asset_class="Texture2D",
+            properties={"lod_count": 0},
+        )
+        rule = LODCountRule(self.config, validation_context=_FakeMetadataContext(meta))
+        result = rule.validate("/Game/Tex/T_Rock.uasset")
+        self.assertTrue(result.skipped)
 
     def test_validates_with_metadata(self) -> None:
-        meta = AssetMetadata(path="/Game/Meshes/SM_Rock.uasset", properties={"lod_count": 3})
+        meta = AssetMetadata(
+            path="/Game/Meshes/SM_Rock.uasset",
+            asset_class="StaticMesh",
+            properties={"lod_count": 3},
+        )
         rule = LODCountRule(self.config, validation_context=_FakeMetadataContext(meta))
         result = rule.validate("/Game/Meshes/SM_Rock.uasset")
         self.assertTrue(result.passed)
         self.assertFalse(result.skipped)
 
     def test_fails_on_too_many_lods(self) -> None:
-        meta = AssetMetadata(path="/Game/Meshes/SM_Rock.uasset", properties={"lod_count": 20})
+        meta = AssetMetadata(
+            path="/Game/Meshes/SM_Rock.uasset",
+            asset_class="StaticMesh",
+            properties={"lod_count": 20},
+        )
         rule = LODCountRule(self.config, validation_context=_FakeMetadataContext(meta))
         result = rule.validate("/Game/Meshes/SM_Rock.uasset")
         self.assertFalse(result.passed)
@@ -90,14 +109,26 @@ class TestLODScreenSizeRatioRule(unittest.TestCase):
     def tearDown(self) -> None:
         self._host_patcher.stop()
 
-    def test_no_metadata_passes(self) -> None:
+    def test_no_metadata_skips(self) -> None:
+        # A metadata object without LOD data must not certify success.
         rule = LODScreenSizeRatioRule(self.config, validation_context=self.context)
         result = rule.validate("/Game/Meshes/SM_Rock.uasset")
-        self.assertTrue(result.passed)
+        self.assertTrue(result.skipped)
+
+    def test_unrelated_asset_class_skips(self) -> None:
+        meta = AssetMetadata(
+            path="/Game/Anims/AS_Run.uasset",
+            asset_class="AnimSequence",
+            properties={"lod_count": 1},
+        )
+        rule = LODScreenSizeRatioRule(self.config, validation_context=_FakeMetadataContext(meta))
+        result = rule.validate("/Game/Anims/AS_Run.uasset")
+        self.assertTrue(result.skipped)
 
     def test_validates_with_metadata(self) -> None:
         meta = AssetMetadata(
             path="/Game/Meshes/SM_Rock.uasset",
+            asset_class="StaticMesh",
             properties={"lod_count": 3, "lod_screen_sizes": [4.0, 2.0, 1.0]},
         )
         rule = LODScreenSizeRatioRule(self.config, validation_context=_FakeMetadataContext(meta))
@@ -108,6 +139,7 @@ class TestLODScreenSizeRatioRule(unittest.TestCase):
     def test_fails_on_increasing_screen_sizes(self) -> None:
         meta = AssetMetadata(
             path="/Game/Meshes/SM_Rock.uasset",
+            asset_class="StaticMesh",
             properties={"lod_count": 3, "lod_screen_sizes": [1.0, 2.0, 4.0]},
         )
         rule = LODScreenSizeRatioRule(self.config, validation_context=_FakeMetadataContext(meta))

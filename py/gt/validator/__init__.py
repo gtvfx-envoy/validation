@@ -48,7 +48,7 @@ from .rules.base import (
 )
 from .runner import ValidationRunner
 
-__author__ = "Technical Artist Course — ELVTR"
+__author__ = "gtvfx"
 __all__ = [
     "ValidationRunner",
     "Config",

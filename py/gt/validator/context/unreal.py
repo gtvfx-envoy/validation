@@ -116,6 +116,195 @@ class UnrealContext(ValidationContext):
 
     # ── Private helpers ──────────────────────────────────────────────────── #
 
+    def _safeLoad(self, asset_path: str) -> Any:
+        """Load an asset, returning ``None`` on any bridge failure.
+
+        Args:
+            asset_path: Unreal content path of the asset.
+
+        Returns:
+            The loaded ``unreal.Object``, or ``None`` if loading failed.
+
+        """
+        try:
+            return unreal.EditorAssetLibrary.load_asset(asset_path)
+        except Exception:  # noqa: BLE001 - Unreal C++ bridge raises undocumented exceptions
+            return None
+
+    @staticmethod
+    def _collectTextureSize(texture: Any, properties: dict[str, Any]) -> None:
+        """Populate width/height for a Texture2D using the size getters.
+
+        Texture2D exposes pixel dimensions through
+        ``blueprint_get_size_x()``/``blueprint_get_size_y()`` — there is no
+        ``blueprint_aspect_ratio`` editor property.
+
+        Args:
+            texture: The loaded Texture2D object.
+            properties: Metadata properties dict to update in place.
+
+        """
+        try:
+            width = int(texture.blueprint_get_size_x())
+            height = int(texture.blueprint_get_size_y())
+            if width > 0 and height > 0:
+                properties[mk.WIDTH] = width
+                properties[mk.HEIGHT] = height
+        except Exception:  # noqa: BLE001 - Unreal bridge safety
+            pass
+
+    @staticmethod
+    def _collectMipCount(texture: Any, properties: dict[str, Any]) -> None:
+        """Populate the MIP count for a Texture2D when it can be read.
+
+        Missing MIP data is left absent so rules can distinguish "unknown"
+        from a measured zero.
+
+        Args:
+            texture: The loaded Texture2D object.
+            properties: Metadata properties dict to update in place.
+
+        """
+        try:
+            mip_count = texture.get_editor_property("num_mip_planes")
+            if mip_count is not None:
+                properties[mk.MIP_COUNT] = int(mip_count)
+        except Exception:  # noqa: BLE001 - Unreal bridge safety
+            pass
+
+    @staticmethod
+    def _getMeshLodCount(mesh: Any, asset_class: str) -> int | None:
+        """Return the LOD count for a mesh using class-specific APIs.
+
+        StaticMesh exposes ``get_num_lods()`` directly, while SkeletalMesh
+        requires the supported skeletal LOD-count subsystem/library APIs.
+
+        Args:
+            mesh: The loaded mesh object.
+            asset_class: The asset class name (``StaticMesh``/``SkeletalMesh``).
+
+        Returns:
+            The LOD count, or ``None`` when it could not be determined.
+
+        """
+        if asset_class == "StaticMesh":
+            try:
+                return int(mesh.get_num_lods())
+            except Exception:  # noqa: BLE001 - Unreal bridge safety
+                return None
+
+        # SkeletalMesh: subsystem → library → lod_info property fallback.
+        try:
+            import unreal as _ue  # noqa: PLC0415 - deferred Unreal import
+
+            if hasattr(_ue, "SkeletalMeshEditorSubsystem"):
+                try:
+                    skeletal_mesh_editor = _ue.get_editor_subsystem(_ue.SkeletalMeshEditorSubsystem)
+                    if skeletal_mesh_editor is not None:
+                        return int(skeletal_mesh_editor.get_lod_count(mesh))
+                except Exception:  # noqa: BLE001 - Unreal bridge safety
+                    pass
+
+            if hasattr(_ue, "EditorSkeletalMeshLibrary"):
+                try:
+                    return int(_ue.EditorSkeletalMeshLibrary.get_lod_count(mesh))
+                except Exception:  # noqa: BLE001 - Unreal bridge safety
+                    pass
+
+            lod_info = mesh.get_editor_property("lod_info")
+            if lod_info is not None:
+                return len(lod_info)
+        except Exception:  # noqa: BLE001 - Unreal bridge safety
+            pass
+        return None
+
+    @staticmethod
+    def _getStaticMeshScreenSizes(mesh: Any) -> list[float]:
+        """Return LOD screen sizes for a StaticMesh via subsystem APIs.
+
+        Screen sizes are provided by ``StaticMeshEditorSubsystem`` or the
+        legacy ``EditorStaticMeshLibrary``; the mesh object itself does not
+        expose a screen-size getter.
+
+        Args:
+            mesh: The loaded StaticMesh object.
+
+        Returns:
+            A list of screen-size floats (empty when unavailable).
+
+        """
+        try:
+            import unreal as _ue  # noqa: PLC0415 - deferred Unreal import
+
+            if hasattr(_ue, "StaticMeshEditorSubsystem"):
+                try:
+                    mesh_editor = _ue.get_editor_subsystem(_ue.StaticMeshEditorSubsystem)
+                    if mesh_editor is not None:
+                        sizes = mesh_editor.get_lod_screen_sizes(mesh)
+                        if sizes is not None:
+                            return [float(size) for size in sizes]
+                except Exception:  # noqa: BLE001 - Unreal bridge safety
+                    pass
+
+            if hasattr(_ue, "EditorStaticMeshLibrary"):
+                try:
+                    sizes = _ue.EditorStaticMeshLibrary.get_lod_screen_sizes(mesh)
+                    if sizes is not None:
+                        return [float(size) for size in sizes]
+                except Exception:  # noqa: BLE001 - Unreal bridge safety
+                    pass
+        except Exception:  # noqa: BLE001 - Unreal bridge safety
+            pass
+        return []
+
+    @staticmethod
+    def _getAnimFrameCount(anim: Any) -> int | None:
+        """Return the sampled frame count for an AnimSequence.
+
+        UAnimSequence exposes its sampled frame count via the
+        ``number_of_sampled_frames`` editor property; legacy/derived names
+        (``num_frames``, ``frame_count``) are tried as fallbacks.
+
+        Args:
+            anim: The loaded AnimSequence object.
+
+        Returns:
+            The frame count, or ``None`` when unavailable.
+
+        """
+        for prop in ("number_of_sampled_frames", "num_frames", "frame_count"):
+            try:
+                value = anim.get_editor_property(prop)
+                if value is not None:
+                    return int(value)
+            except Exception:  # noqa: BLE001 - Unreal bridge safety
+                continue
+        return None
+
+    @staticmethod
+    def _getAnimLengthSeconds(anim: Any) -> float | None:
+        """Return the playback length (seconds) for an AnimSequence.
+
+        UAnimSequence exposes its playback length via the ``sequence_length``
+        editor property; ``play_length``/``anim_length`` are tried as
+        fallbacks for older engine versions.
+
+        Args:
+            anim: The loaded AnimSequence object.
+
+        Returns:
+            The playback length in seconds, or ``None`` when unavailable.
+
+        """
+        for prop in ("sequence_length", "play_length", "anim_length"):
+            try:
+                value = anim.get_editor_property(prop)
+                if value is not None:
+                    return float(value)
+            except Exception:  # noqa: BLE001 - Unreal bridge safety
+                continue
+        return None
+
     def _buildMetadata(self, asset_path: str) -> AssetMetadata | None:
         """Build AssetMetadata by querying the asset registry for *asset_path*.
 
@@ -148,56 +337,49 @@ class UnrealContext(ValidationContext):
 
         # Texture-specific properties
         if asset_class == "Texture2D":
-            try:
-                texture = unreal.EditorAssetLibrary.load_asset(asset_path)
-                if texture is not None:
-                    size = texture.get_editor_property("blueprint_aspect_ratio")
-                    if size is not None:
-                        properties[mk.WIDTH] = int(getattr(size, "x", size) or 0)
-                        properties[mk.HEIGHT] = int(getattr(size, "y", size) or 0)
-                    mip_count = texture.get_editor_property("num_mip_planes")
-                    if mip_count is not None:
-                        properties[mk.MIP_COUNT] = int(mip_count)
-            except Exception:  # noqa: BLE001 - Unreal bridge safety
-                pass
+            texture = self._safeLoad(asset_path)
+            if texture is not None:
+                self._collectTextureSize(texture, properties)
+                self._collectMipCount(texture, properties)
 
         # Mesh-specific properties (StaticMesh, SkeletalMesh)
         elif asset_class in ("StaticMesh", "SkeletalMesh"):
-            try:
-                mesh = unreal.EditorAssetLibrary.load_asset(asset_path)
-                if mesh is not None:
-                    lod_count = mesh.get_num_lods()
-                    properties[mk.LOD_COUNT] = int(lod_count)
-                    properties[mk.LOD_SCREEN_SIZES] = list(mesh.get_lod_screen_sizes() or [])
-                    if asset_class == "SkeletalMesh":
-                        properties[mk.BONE_COUNT] = self._getBoneCount(mesh)
-                    self._collectMaterialSlotCount(mesh, properties)
-                    self._collectBounds(mesh, properties)
-            except Exception:  # noqa: BLE001 - Unreal bridge safety
-                pass
+            mesh = self._safeLoad(asset_path)
+            if mesh is not None:
+                # Each measurement is collected independently so a failure in
+                # one query cannot suppress the remaining measurements.
+                lod_count = self._getMeshLodCount(mesh, asset_class)
+                if lod_count is not None:
+                    properties[mk.LOD_COUNT] = lod_count
+                if asset_class == "StaticMesh":
+                    screen_sizes = self._getStaticMeshScreenSizes(mesh)
+                    if screen_sizes:
+                        properties[mk.LOD_SCREEN_SIZES] = screen_sizes
+                if asset_class == "SkeletalMesh":
+                    bone_count = self._getBoneCount(mesh)
+                    if bone_count is not None:
+                        properties[mk.BONE_COUNT] = bone_count
+                self._collectMaterialSlotCount(mesh, asset_class, properties)
+                self._collectBounds(mesh, properties)
 
         # Material-specific properties
         elif asset_class == "Material":
-            try:
-                material = unreal.EditorAssetLibrary.load_asset(asset_path)
-                if material is not None:
-                    properties[mk.BLEND_MODE] = self._getBlendMode(material)
-            except Exception:  # noqa: BLE001 - Unreal bridge safety
-                pass
+            material = self._safeLoad(asset_path)
+            if material is not None:
+                properties[mk.BLEND_MODE] = self._getBlendMode(material)
 
         # AnimSequence-specific properties
         elif asset_class == "AnimSequence":
-            try:
-                anim = unreal.EditorAssetLibrary.load_asset(asset_path)
-                if anim is not None:
-                    num_frames = anim.get_editor_property("num_frames")
-                    if num_frames is not None:
-                        properties[mk.NUM_FRAMES] = int(num_frames)
-                    anim_length = anim.get_editor_property("anim_length")
-                    if anim_length is not None:
-                        properties[mk.ANIM_LENGTH] = float(anim_length)
-            except Exception:  # noqa: BLE001 - Unreal bridge safety
-                pass
+            anim = self._safeLoad(asset_path)
+            if anim is not None:
+                # Sampled-frame data and playback length are collected
+                # independently so a failure of one does not hide the other.
+                num_frames = self._getAnimFrameCount(anim)
+                if num_frames is not None:
+                    properties[mk.NUM_FRAMES] = num_frames
+                anim_length = self._getAnimLengthSeconds(anim)
+                if anim_length is not None:
+                    properties[mk.ANIM_LENGTH] = anim_length
 
         # Niagara system properties
         elif asset_class in ("NiagaraSystem", "NiagaraEmitter"):
@@ -243,14 +425,14 @@ class UnrealContext(ValidationContext):
             pass
         return 0
 
-    def _getBoneCount(self, mesh: Any) -> int:
+    def _getBoneCount(self, mesh: Any) -> int | None:
         """Return the bone count for a SkeletalMesh.
 
         Args:
             mesh: The loaded SkeletalMesh object.
 
         Returns:
-            The bone count, or 0 if unavailable.
+            The bone count, or ``None`` if unavailable.
 
         """
         try:
@@ -260,7 +442,7 @@ class UnrealContext(ValidationContext):
                 return int(bone_count)
         except Exception:  # noqa: BLE001 - Unreal bridge safety
             pass
-        return 0
+        return None
 
     @staticmethod
     def _getBlendMode(material: Any) -> str:
@@ -282,19 +464,22 @@ class UnrealContext(ValidationContext):
                 return ""
 
     @staticmethod
-    def _collectMaterialSlotCount(mesh: Any, properties: dict[str, Any]) -> None:
+    def _collectMaterialSlotCount(mesh: Any, asset_class: str, properties: dict[str, Any]) -> None:
         """Populate the material slot count for a mesh asset.
+
+        StaticMesh exposes its material slots as ``static_materials`` while
+        SkeletalMesh exposes ``materials`` — neither uses a description
+        wrapper, so the corresponding array is read directly.
 
         Args:
             mesh: The loaded mesh object.
+            asset_class: The asset class name (``StaticMesh``/``SkeletalMesh``).
             properties: Metadata properties dict to update in place.
 
         """
+        prop = "materials" if asset_class == "SkeletalMesh" else "static_materials"
         try:
-            static_mesh_description = mesh.get_editor_property("static_mesh_description")
-            if static_mesh_description is None:
-                return
-            materials = static_mesh_description.get_editor_property("materials")
+            materials = mesh.get_editor_property(prop)
             if materials is not None:
                 properties[mk.MATERIAL_SLOT_COUNT] = len(materials)
         except Exception:  # noqa: BLE001 - Unreal bridge safety
@@ -304,26 +489,39 @@ class UnrealContext(ValidationContext):
     def _collectBounds(mesh: Any, properties: dict[str, Any]) -> None:
         """Populate bounding-box extents for a mesh asset.
 
+        Reads the mesh's bounds through ``get_bounds()`` and normalizes the
+        ``BoxSphereBounds`` fields (``box_extent``/``origin``); there is no
+        ``box_origin`` property and ``Box`` uses ``min``/``max`` instead.
+
         Args:
             mesh: The loaded mesh object.
             properties: Metadata properties dict to update in place.
 
         """
+        bounds = None
         try:
-            bounds = mesh.get_editor_property("bounds")
-            if bounds is None:
-                return
-            box = bounds.get_box() if hasattr(bounds, "get_box") else bounds
-            extent = box.get_editor_property("box_extent")
-            origin = box.get_editor_property("box_origin")
-            if extent is not None:
-                properties[mk.BOUNDS_EXTENT_X] = float(extent.x)
-                properties[mk.BOUNDS_EXTENT_Y] = float(extent.y)
-                properties[mk.BOUNDS_EXTENT_Z] = float(extent.z)
-            if origin is not None:
-                properties[mk.ORIGIN_X] = float(origin.x)
-                properties[mk.ORIGIN_Y] = float(origin.y)
-                properties[mk.ORIGIN_Z] = float(origin.z)
+            bounds = mesh.get_bounds()
+        except Exception:  # noqa: BLE001 - Unreal bridge safety
+            bounds = None
+        if bounds is None:
+            try:
+                bounds = mesh.get_editor_property("bounds")
+            except Exception:  # noqa: BLE001 - Unreal bridge safety
+                bounds = None
+        if bounds is None:
+            return
+        try:
+            extent = bounds.box_extent
+            properties[mk.BOUNDS_EXTENT_X] = float(extent.x)
+            properties[mk.BOUNDS_EXTENT_Y] = float(extent.y)
+            properties[mk.BOUNDS_EXTENT_Z] = float(extent.z)
+        except Exception:  # noqa: BLE001 - Unreal bridge safety
+            pass
+        try:
+            origin = bounds.origin
+            properties[mk.ORIGIN_X] = float(origin.x)
+            properties[mk.ORIGIN_Y] = float(origin.y)
+            properties[mk.ORIGIN_Z] = float(origin.z)
         except Exception:  # noqa: BLE001 - Unreal bridge safety
             pass
 

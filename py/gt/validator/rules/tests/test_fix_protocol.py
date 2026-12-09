@@ -189,6 +189,18 @@ class TestPrefixConventionFix(unittest.TestCase):
         fr = self.rule.fix(os.path.join(self.tmpdir, "nope.fbx"), dry_run=True)
         self.assertFalse(fr.success)
 
+    def test_unreal_package_fix_rejected(self) -> None:
+        # A raw filesystem rename of a .uasset breaks package references,
+        # object names, and redirectors — fix() must refuse it.
+        bad = self._makeFile("rock.uasset")
+        for dry_run in (True, False):
+            fr = self.rule.fix(bad, dry_run=dry_run)
+            self.assertFalse(fr.success)
+            self.assertIn("Unreal package", fr.message)
+        # The file must be left untouched on disk.
+        self.assertTrue(os.path.exists(bad))
+        self.assertFalse(os.path.exists(os.path.join(self.tmpdir, "SM_rock.uasset")))
+
     def test_validate_produces_structured_item(self) -> None:
         bad = self._makeFile("rock.fbx")
         result = self.rule.validate(bad)

@@ -239,7 +239,14 @@ class TextureSampleRule(AbstractRule):
                         "width metadata not provided by the current context.",
                     )
                 max_dim = self.config.get("max_texture_dimension", 4096)
-                estimated_mips = max(1, int((width / max_dim).bit_length())) + 1
+                # Integer-safe mip-chain estimate: halve the dimension until
+                # it fits the limit. (`width / max_dim` is a float, which has
+                # no bit_length(); integer arithmetic avoids that trap.)
+                estimated_mips = 1
+                dim = int(width)
+                while dim > max(1, int(max_dim)):
+                    dim //= 2
+                    estimated_mips += 1
                 num_mips = estimated_mips
 
             if num_mips > max_samples:

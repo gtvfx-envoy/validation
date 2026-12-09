@@ -12,14 +12,6 @@ from ..registry import registry
 from .base import AbstractRule, Severity, ValidationResult
 
 
-def _getMaterialBlendMode(asset) -> str:
-    """Return a material blend mode name using supported Unreal access patterns."""
-    try:
-        return str(asset.get_editor_property("blend_mode")).upper()
-    except Exception:  # noqa: BLE001 - Unreal bridge safety
-        return str(asset.blend_mode).upper()
-
-
 @registry.register
 class OverdrawHeuristicRule(AbstractRule):
     """Flags materials likely to cause overdraw using blend mode heuristics.
@@ -58,21 +50,9 @@ class OverdrawHeuristicRule(AbstractRule):
         if not self.isEnabled():
             return self._makeSkipped(asset_path, "Rule disabled via config.")
 
-        # Use the context abstraction to load the live Unreal object instead
-        # of importing `unreal` directly in the rule.
-        asset = (
-            self._validation_context.load(asset_path)
-            if self._validation_context is not None
-            else None
-        )
-        if asset is None:
-            return self._makeSkipped(
-                asset_path,
-                "Overdraw heuristics require the Unreal Editor context.",
-            )
-
-        # Check blend mode via the metadata abstraction when available;
-        # the live object is only a fallback for deep inspection.
+        # Read BLEND_MODE directly from the collected metadata. Loading the
+        # live host object here would inspect arbitrary assets (UnrealContext
+        # also loads textures and meshes) and breaks metadata-only contexts.
         blend_mode = ""
         if self._validation_context is not None:
             try:
@@ -81,8 +61,11 @@ class OverdrawHeuristicRule(AbstractRule):
             except Exception:  # noqa: BLE001 - context may not provide it
                 pass
         if not blend_mode:
-            # Fallback: inspect the live object if the context could provide it.
-            blend_mode = _getMaterialBlendMode(asset)
+            return self._makeSkipped(
+                asset_path,
+                "Blend-mode metadata not available — overdraw heuristics require "
+                "a Material asset with collected metadata.",
+            )
 
         is_translucent = "TRANSLUCENT" in blend_mode
         is_additive = "ADDITIVE" in blend_mode
