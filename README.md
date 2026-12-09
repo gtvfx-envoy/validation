@@ -1,4 +1,4 @@
-# GT Validation
+# Validation Framework
 
 Extensive, application-agnostic asset validation framework — A comprehensive tool for validating digital assets against project standards and best practices. The validation rules are context-aware and can be isolated to a specific host application, but the framework itself is agnostic.
 
