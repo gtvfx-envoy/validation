@@ -437,9 +437,11 @@ def main(argv: list[str] | None = None) -> int:
             from .ui import run
         except ImportError as exc:
             print(
-                f"[CLI] ERROR: PySide6 is required for --ui but could not be "
-                f"imported: {exc}\n"
-                "       Install it with: pip install PySide6",
+                f"[CLI] ERROR: The UI could not be started: {exc}\n"
+                "       The UI imports the Qt.py compatibility shim "
+                "(``from Qt import QtWidgets``), which must resolve to a "
+                "supported binding (e.g. PySide6). Install both: "
+                "pip install Qt.py PySide6",
                 file=sys.stderr,
             )
             return 2

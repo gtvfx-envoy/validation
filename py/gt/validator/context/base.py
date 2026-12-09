@@ -157,6 +157,19 @@ class ValidationContext(ABC):
         """
         return None
 
+    def invalidate(self, asset_path: str | None = None) -> None:
+        """Invalidate any cached metadata for *asset_path* after a mutation.
+
+        Contexts that cache collected metadata override this so that fixes
+        (renames, reimports) don't leave stale entries behind. Contexts that
+        collect fresh metadata on every call can ignore this hook.
+
+        Args:
+            asset_path: Path whose cached metadata should be dropped, or
+                ``None`` to clear the entire cache.
+
+        """
+
     def __repr__(self) -> str:
         """Return a string representation of the validation context."""
         return f"{type(self).__name__}(available={self.isAvailable()})"

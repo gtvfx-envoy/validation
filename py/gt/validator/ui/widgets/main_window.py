@@ -29,9 +29,11 @@ import os
 from Qt import QtCore, QtWidgets
 
 from ...config import Config
+from ...context.unreal import UnrealContext
 from ...env import HAS_UNREAL
 from ...events import EventBus
 from ...registry import registry
+from ...reporting.models import ValidationReport
 from ...rules.base import AbstractRule, ValidationResult
 from ...runner import ValidationRunner
 from ..bridge import EventBridge
@@ -114,7 +116,15 @@ class MainWindow(QtWidgets.QMainWindow):
         self._rules: list[AbstractRule] = []
         self._rules_by_name: dict[str, AbstractRule] = {}
         self._cancel_requested = False
+        self._run_was_cancelled = False
         self._close_deferred = False
+        self._close_after_run = False
+        # State for the chunked main-thread run used when the active context
+        # requires the host main thread (Unreal SDK is not thread-safe).
+        self._main_thread_runner: ValidationRunner | None = None
+        self._main_thread_paths: list[str] = []
+        self._main_thread_index = 0
+        self._main_thread_results: list = []
 
         self.setWindowTitle("GT Validation")
         self.resize(900, 640)
@@ -248,6 +258,7 @@ class MainWindow(QtWidgets.QMainWindow):
             return
 
         self._cancel_requested = False
+        self._run_was_cancelled = False
         self._runButton.setEnabled(False)
         self._cancelButton.setEnabled(True)
         self._progress.setValue(0)
@@ -260,15 +271,13 @@ class MainWindow(QtWidgets.QMainWindow):
             event_bus=self._event_bus,
         )
 
-        if HAS_UNREAL and self._isUnrealVirtualPath(directory):
-            # Keep host SDK operations on the host's main thread instead of
-            # calling Unreal APIs from a QThread.
-            try:
-                report = runner.runAndReport(directory, should_cancel=self._shouldCancelRequested)
-            except Exception as exc:  # noqa: BLE001 - surface as a failed run
-                self._onWorkerFinished(None, str(exc))
-                return
-            self._onWorkerFinished(report, None)
+        # Execution mode follows context thread-safety, not the path shape:
+        # inside Unreal the runner gets an UnrealContext whose rules call the
+        # (non-thread-safe) SDK during collection, even for real filesystem
+        # directories. Such runs stay on the GUI thread; filesystem-only
+        # contexts use the background QThread worker.
+        if HAS_UNREAL and isinstance(runner.context, UnrealContext):
+            self._startMainThreadRun(runner, directory)
             return
 
         self._worker = _ValidationWorker(
@@ -289,6 +298,92 @@ class MainWindow(QtWidgets.QMainWindow):
         """
         return self._cancel_requested
 
+    def _startMainThreadRun(self, runner: ValidationRunner, directory: str) -> None:
+        """Validate on the GUI thread in bounded event-loop chunks.
+
+        The Unreal SDK is not thread-safe, so these runs cannot use the
+        background QThread worker. Instead each bounded chunk is scheduled
+        through :meth:`QtCore.QTimer.singleShot` so the event loop keeps
+        servicing between chunks — progress updates, repaints, and Cancel
+        clicks are all delivered while the run is in flight.
+
+        Args:
+            runner: The runner whose context requires the host main thread.
+            directory: The directory (filesystem or virtual) being validated.
+
+        """
+        try:
+            self._main_thread_paths = list(runner._iterAssets(directory))  # noqa: SLF001
+        except Exception as exc:  # noqa: BLE001 - surface as a failed run
+            self._main_thread_paths = []
+            self._onWorkerFinished(None, str(exc))
+            return
+
+        self._main_thread_runner = runner
+        self._main_thread_index = 0
+        self._main_thread_results = []
+        runner.event_bus.emit(
+            "run_started", directory=directory, asset_count=len(self._main_thread_paths)
+        )
+        self._pumpMainThreadChunk()
+
+    #: Number of assets validated per event-loop iteration during a
+    #: main-thread (Unreal) run.
+    _MAIN_THREAD_CHUNK_SIZE = 10
+
+    def _pumpMainThreadChunk(self) -> None:
+        """Validate one bounded chunk of assets, then yield to the event loop.
+
+        Each chunk runs as its own event-loop iteration so queued progress
+        signals are delivered and the Cancel click can be processed between
+        chunks.
+        """
+        runner = self._main_thread_runner
+        if runner is None:
+            return
+
+        paths = self._main_thread_paths
+        start = self._main_thread_index
+        end = min(start + self._MAIN_THREAD_CHUNK_SIZE, len(paths))
+        while self._main_thread_index < end and not self._cancel_requested:
+            asset_path = paths[self._main_thread_index]
+            self._main_thread_results.extend(runner.validateAsset(asset_path))
+            self._main_thread_index += 1
+
+        if self._main_thread_index < len(paths) and not self._cancel_requested:
+            QtCore.QTimer.singleShot(0, self._pumpMainThreadChunk)
+        else:
+            self._finishMainThreadRun()
+
+    def _finishMainThreadRun(self) -> None:
+        """Assemble the report for a completed (or cancelled) main-thread run."""
+        runner = self._main_thread_runner
+        self._main_thread_runner = None
+        processed = self._main_thread_index
+        total = len(self._main_thread_paths)
+
+        if self._cancel_requested and not self._run_was_cancelled:
+            self._run_was_cancelled = True
+            runner.last_run_cancelled = True
+            runner.event_bus.emit("run_cancelled", processed=processed, total=total)
+
+        from gt.validator import __version__
+
+        report = ValidationReport(
+            results=self._main_thread_results,
+            asset_count=processed,
+            rule_count=len(runner.rules),
+            duration_ms=0.0,
+            tool_version=__version__,
+        )
+        runner.event_bus.emit("run_completed", report=report)
+        self._main_thread_results = []
+        self._main_thread_paths = []
+        self._onWorkerFinished(report, None)
+        if self._close_after_run:
+            self._close_after_run = False
+            self.close()
+
     def _cancelValidation(self) -> None:
         """Request cancellation of the running validation."""
         self.statusBar().showMessage("Cancelling…")
@@ -307,11 +402,21 @@ class MainWindow(QtWidgets.QMainWindow):
             self.statusBar().showMessage(f"Validation failed: {error}")
             return
 
-        self._progress.setValue(1)
-        self._progress.setFormat("Complete")
+        # A cancelled run must not be presented as a full success: preserve
+        # the cancelled outcome and label the report as partial.
+        cancelled = self._run_was_cancelled
+        if cancelled:
+            self._progress.setFormat("Cancelled — partial report")
+        else:
+            # A successful run ends with the progress bar fully advanced.
+            self._progress.setValue(self._progress.maximum())
+            self._progress.setFormat("Complete")
         self._populateResults(report)
         self._tabs.setCurrentWidget(self._resultPanel)
-        self.statusBar().showMessage("Validation complete.")
+        if cancelled:
+            self.statusBar().showMessage("Validation cancelled — showing partial report.")
+        else:
+            self.statusBar().showMessage("Validation complete.")
         self.validationCompleted.emit(report)
 
     def _onRunStarted(self, directory: str, asset_count: int) -> None:
@@ -335,6 +440,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _onRunCancelled(self, processed: int, total: int) -> None:
         """Handle run cancellation."""
+        self._run_was_cancelled = True
         self._runButton.setEnabled(True)
         self._cancelButton.setEnabled(False)
         self._progress.setFormat(f"Cancelled at {processed}/{total}")
@@ -413,6 +519,13 @@ class MainWindow(QtWidgets.QMainWindow):
                     self._worker.finished.connect(self._closeAfterWorker)
                 event.ignore()
                 return
+        elif self._main_thread_runner is not None:
+            # A chunked main-thread run is in flight; request cancellation
+            # and let the remaining chunks unwind, then close automatically.
+            self._cancel_requested = True
+            self._close_after_run = True
+            event.ignore()
+            return
         self._close_deferred = False
         self._bridge.disconnect()
         super().closeEvent(event)

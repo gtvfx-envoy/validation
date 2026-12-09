@@ -77,6 +77,27 @@ class TestValidationRunnerContext(unittest.TestCase):
         # The rule should have received the runner's own context instance.
         self.assertIs(matching[0]._validation_context, runner.context)
 
+    def test_explicit_rules_branch_injects_context(self) -> None:
+        """The explicit ``rules=`` branch must inject the context, too.
+
+        Metadata-only rules constructed as ``R(config)`` would skip every
+        asset, so the explicit branch resolves the context like the registry
+        branch does.
+        """
+
+        class SampleExplicitRule(AbstractRule):
+            name = "sample_explicit_rule"
+            category = "test"
+            severity = Severity.ERROR
+            context = HostType.STANDALONE
+
+            def validate(self, asset_path: str):  # noqa: D102
+                return self._makeResult(asset_path, passed=True, message="ok")
+
+        runner = ValidationRunner(self.config, rules=[SampleExplicitRule])
+        self.assertEqual(len(runner.rules), 1)
+        self.assertIs(runner.rules[0]._validation_context, runner.context)
+
     def test_runner_filters_rules_by_context(self) -> None:
         """ValidationRunner only instantiates rules matching the current host."""
 

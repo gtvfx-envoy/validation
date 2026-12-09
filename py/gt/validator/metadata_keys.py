@@ -31,6 +31,10 @@ LOD_COUNT: str = "lod_count"
 BONE_COUNT: str = "bone_count"
 MATERIAL_SLOT_COUNT: str = "material_slot_count"
 
+# ── Material ─────────────────────────────────────────────────────────────────
+# Number of material dependencies a Material asset references (Material-only).
+MATERIAL_DEPENDENCY_COUNT: str = "material_dependency_count"
+
 # ── Bounding Box / Spatial ─────────────────────────────────────────────────
 BOUNDS_EXTENT_X: str = "bounds_extent_x"
 BOUNDS_EXTENT_Y: str = "bounds_extent_y"
@@ -63,6 +67,7 @@ __all__ = [
     "LOD_COUNT",
     "BONE_COUNT",
     "MATERIAL_SLOT_COUNT",
+    "MATERIAL_DEPENDENCY_COUNT",
     "BOUNDS_EXTENT_X",
     "BOUNDS_EXTENT_Y",
     "BOUNDS_EXTENT_Z",

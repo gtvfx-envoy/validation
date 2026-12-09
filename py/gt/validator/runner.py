@@ -84,7 +84,11 @@ class ValidationRunner:
         # Discover and instantiate rules
         try:
             if rules:
-                self.rules = [R(config) for R in rules]
+                # Explicit rule lists still need the validation context injected,
+                # otherwise metadata-only rules would skip every asset.
+                if self.context is None:
+                    self.context = ContextFactory.get_instance().get_context()
+                self.rules = [R(config, validation_context=self.context) for R in rules]
             else:
                 registry.discover()
                 rule_classes = registry.getRules(category=category, severity=severity)

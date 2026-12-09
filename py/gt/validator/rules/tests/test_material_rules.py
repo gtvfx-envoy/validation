@@ -82,7 +82,8 @@ class TestMaterialSlotCountRule(unittest.TestCase):
     def test_validates_with_metadata(self) -> None:
         meta = AssetMetadata(
             path="/Game/Materials/M_Hero.uasset",
-            properties={"material_slot_count": 2},
+            asset_class="Material",
+            properties={"material_dependency_count": 2},
         )
         rule = MaterialSlotCountRule(self.config, validation_context=_FakeMetadataContext(meta))
         result = rule.validate("/Game/Materials/M_Hero.uasset")
@@ -92,11 +93,33 @@ class TestMaterialSlotCountRule(unittest.TestCase):
     def test_fails_on_excessive_slots(self) -> None:
         meta = AssetMetadata(
             path="/Game/Materials/M_Hero.uasset",
-            properties={"material_slot_count": 10},
+            asset_class="Material",
+            properties={"material_dependency_count": 10},
         )
         rule = MaterialSlotCountRule(self.config, validation_context=_FakeMetadataContext(meta))
         result = rule.validate("/Game/Materials/M_Hero.uasset")
         self.assertFalse(result.passed)
+
+    def test_skips_non_material_asset(self) -> None:
+        # Mesh slots are validated by the mesh rules, not here.
+        meta = AssetMetadata(
+            path="/Game/Meshes/SM_Hero.uasset",
+            asset_class="StaticMesh",
+            properties={"material_slot_count": 10},
+        )
+        rule = MaterialSlotCountRule(self.config, validation_context=_FakeMetadataContext(meta))
+        result = rule.validate("/Game/Meshes/SM_Hero.uasset")
+        self.assertTrue(result.skipped)
+
+    def test_skips_when_dependency_count_unavailable(self) -> None:
+        meta = AssetMetadata(
+            path="/Game/Materials/M_Hero.uasset",
+            asset_class="Material",
+            properties={},
+        )
+        rule = MaterialSlotCountRule(self.config, validation_context=_FakeMetadataContext(meta))
+        result = rule.validate("/Game/Materials/M_Hero.uasset")
+        self.assertTrue(result.skipped)
 
 
 class TestMaterialComplexityRule(unittest.TestCase):

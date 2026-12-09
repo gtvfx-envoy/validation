@@ -286,6 +286,15 @@ class PrefixConventionRule(AbstractRule):
         new_name = f"{target_prefix}{stem}{ext}"
         new_path = os.path.join(os.path.dirname(asset_path), new_name)
 
+        if os.path.exists(new_path):
+            # Check the collision in both dry-run and apply mode so the
+            # preview never promises a rename that would immediately fail.
+            return FixResult(
+                success=False,
+                mode="dry-run" if dry_run else "apply",
+                message=f"Target already exists: {new_path}",
+            )
+
         if dry_run:
             return FixResult(
                 success=True,
@@ -294,13 +303,6 @@ class PrefixConventionRule(AbstractRule):
                 changes=[f"Rename {filename} to {new_name}"],
                 reversible=True,
                 undo_hint=f"Rename '{new_name}' back to '{filename}'.",
-            )
-
-        if os.path.exists(new_path):
-            return FixResult(
-                success=False,
-                mode="apply",
-                message=f"Target already exists: {new_path}",
             )
 
         os.rename(asset_path, new_path)

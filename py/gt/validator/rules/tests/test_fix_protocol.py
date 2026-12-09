@@ -189,6 +189,15 @@ class TestPrefixConventionFix(unittest.TestCase):
         fr = self.rule.fix(os.path.join(self.tmpdir, "nope.fbx"), dry_run=True)
         self.assertFalse(fr.success)
 
+    def test_dry_run_detects_destination_collision(self) -> None:
+        # When the target name already exists, the dry-run preview must fail
+        # instead of promising a rename that would immediately fail.
+        bad = self._makeFile("rock.fbx")
+        self._makeFile("SM_rock.fbx")
+        preview = self.rule.fix(bad, dry_run=True)
+        self.assertFalse(preview.success)
+        self.assertIn("already exists", preview.message)
+
     def test_unreal_package_fix_rejected(self) -> None:
         # A raw filesystem rename of a .uasset breaks package references,
         # object names, and redirectors — fix() must refuse it.

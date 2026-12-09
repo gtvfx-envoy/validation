@@ -15,6 +15,7 @@ from gt.runtime import HostType
 from .base import AbstractRule, Severity
 from ..registry import registry
 
+
 @registry.register
 class MyRule(AbstractRule):
     name = "my_rule"
@@ -93,6 +94,7 @@ Tests should populate a fake metadata context and patch the host:
 ```python
 from unittest.mock import patch
 from gt.runtime import HostType
+
 
 class TestMyRule(unittest.TestCase):
     def setUp(self) -> None:

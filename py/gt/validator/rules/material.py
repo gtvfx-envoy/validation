@@ -16,7 +16,7 @@ import logging
 
 from gt.runtime import HostType
 
-from ..metadata_keys import BLEND_MODE, MATERIAL_SLOT_COUNT
+from ..metadata_keys import BLEND_MODE, MATERIAL_DEPENDENCY_COUNT
 from ..registry import registry
 from .base import AbstractRule, Severity, ValidationResult
 
@@ -66,9 +66,25 @@ class MaterialSlotCountRule(AbstractRule):
                 "Material slot validation requires Unreal Engine host or filesystem access.",
             )
 
+        # Material-only scope: mesh slots are validated by the mesh rules, not
+        # here. Anything that is not a Material asset is skipped.
+        if getattr(meta, "asset_class", "") != "Material":
+            return self._makeSkipped(
+                asset_path,
+                f"Material dependency check applies to Material assets only "
+                f"(got '{getattr(meta, 'asset_class', 'unknown')}').",
+            )
+
+        # Skip rather than evaluate an unavailable measurement as zero.
+        if not meta.has(MATERIAL_DEPENDENCY_COUNT):
+            return self._makeSkipped(
+                asset_path,
+                "Material dependency count is unavailable in the current context.",
+            )
+
         try:
             max_slots = self.config.get("max_material_slots", 4)
-            actual_slots = meta.get_int(MATERIAL_SLOT_COUNT, 0)
+            actual_slots = meta.get_int(MATERIAL_DEPENDENCY_COUNT, 0)
 
             if actual_slots > max_slots:
                 return self._makeResult(

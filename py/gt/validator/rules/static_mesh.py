@@ -244,6 +244,15 @@ class StaticMeshBoundsRule(AbstractRule):
                 "StaticMesh bounds validation requires Unreal Engine host or filesystem access.",
             )
 
+        # StaticMesh-only scope: UnrealContext also populates bounds for
+        # SkeletalMesh, whose extents are validated elsewhere.
+        if getattr(meta, "asset_class", "") != "StaticMesh":
+            return self._makeSkipped(
+                asset_path,
+                f"StaticMesh bounds check applies to StaticMesh assets only "
+                f"(got '{getattr(meta, 'asset_class', 'unknown')}').",
+            )
+
         # Unavailable bounds must not silently evaluate as a zero-size mesh —
         # require all three extents before checking the limit.
         if (

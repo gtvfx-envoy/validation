@@ -54,6 +54,10 @@ class UnrealContext(ValidationContext):
                 "Use FilesystemContext for standalone Python mode."
             )
         self.directory = directory
+        # Per-run metadata cache: each rule calls collect() for the same asset,
+        # and every collect() would otherwise repeat the expensive main-thread
+        # SDK queries. Call :meth:`invalidate` after mutating an asset.
+        self._collect_cache: dict[str, AssetMetadata] = {}
 
     # ── ValidationContext interface ─────────────────────────────────────── #
 
@@ -76,8 +80,27 @@ class UnrealContext(ValidationContext):
             with only ``path`` set if loading fails.
 
         """
+        cached = self._collect_cache.get(asset_path)
+        if cached is not None:
+            return cached
         meta = self._buildMetadata(asset_path)
-        return meta if meta is not None else AssetMetadata(path=asset_path)
+        if meta is None:
+            meta = AssetMetadata(path=asset_path)
+        self._collect_cache[asset_path] = meta
+        return meta
+
+    def invalidate(self, asset_path: str | None = None) -> None:
+        """Invalidate cached metadata after an asset is mutated or renamed.
+
+        Args:
+            asset_path: Content-browser path whose cached metadata should be
+                dropped. When ``None``, the entire cache is cleared.
+
+        """
+        if asset_path is None:
+            self._collect_cache.clear()
+        else:
+            self._collect_cache.pop(asset_path, None)
 
     def load(self, asset_path: str) -> Any:
         """Load the live Unreal object for *asset_path*.
@@ -111,6 +134,7 @@ class UnrealContext(ValidationContext):
         for ap in asset_paths:
             meta = self._buildMetadata(ap)
             if meta is not None:
+                self._collect_cache[ap] = meta
                 results.append(meta)
         return results
 
@@ -367,6 +391,9 @@ class UnrealContext(ValidationContext):
             material = self._safeLoad(asset_path)
             if material is not None:
                 properties[mk.BLEND_MODE] = self._getBlendMode(material)
+                dep_count = self._getMaterialDependencyCount(material)
+                if dep_count is not None:
+                    properties[mk.MATERIAL_DEPENDENCY_COUNT] = dep_count
 
         # AnimSequence-specific properties
         elif asset_class == "AnimSequence":
@@ -464,6 +491,27 @@ class UnrealContext(ValidationContext):
                 return ""
 
     @staticmethod
+    def _getMaterialDependencyCount(material: Any) -> int | None:
+        """Return the number of material dependencies a Material references.
+
+        Args:
+            material: The loaded Material object.
+
+        Returns:
+            The dependency count, or ``None`` when unavailable.
+
+        """
+        try:
+            deps = getattr(material, "material_dependencies", None)
+            if deps is None:
+                deps = material.get_editor_property("material_dependencies")
+            if deps is not None:
+                return len(deps)
+        except Exception:  # noqa: BLE001 - Unreal bridge safety
+            pass
+        return None
+
+    @staticmethod
     def _collectMaterialSlotCount(mesh: Any, asset_class: str, properties: dict[str, Any]) -> None:
         """Populate the material slot count for a mesh asset.
 
@@ -538,10 +586,17 @@ class UnrealContext(ValidationContext):
 
         """
         blend_modes: list[str] = []
+        # The runner may pass either a directory scope or an individual asset
+        # path (possibly an object path like "/Game/Levels/L_Hangar.L_Hangar").
+        # list_assets() only enumerates directories, so fall back to a
+        # single-asset scope when the input yields no directory inventory.
+        package_dir = package_path.split(".", 1)[0]
         try:
-            asset_paths = unreal.EditorAssetLibrary.list_assets(package_path, recursive=True)
+            asset_paths = unreal.EditorAssetLibrary.list_assets(package_dir, recursive=True)
         except Exception:  # noqa: BLE001 - Unreal bridge safety
-            return blend_modes
+            asset_paths = []
+        if not asset_paths:
+            asset_paths = [package_path]
         for ap in asset_paths:
             try:
                 data = unreal.EditorAssetLibrary.find_asset_data(ap)
