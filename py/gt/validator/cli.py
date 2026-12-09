@@ -368,6 +368,12 @@ exit codes:
         help="List all registered rules and exit.",
     )
     parser.add_argument(
+        "--ui",
+        action="store_true",
+        dest="ui",
+        help="Launch the PySide6 graphical UI (requires PySide6).",
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"Asset Validation Framework {_VERSION}",
@@ -425,6 +431,30 @@ def main(argv: list[str] | None = None) -> int:
             for name, cls in sorted(rules.items()):
                 print(f"{name:<35} {cls.category:<20} {cls.severity.value}")
         return 0
+
+    if args.ui:
+        try:
+            from .ui import run
+        except ImportError as exc:
+            print(
+                f"[CLI] ERROR: The UI could not be started: {exc}\n"
+                "       The UI imports the Qt.py compatibility shim "
+                "(``from Qt import QtWidgets``), which must resolve to a "
+                "supported binding (e.g. PySide6). Install both: "
+                "pip install Qt.py PySide6",
+                file=sys.stderr,
+            )
+            return 2
+        # Load the selected configuration (same env fallback as the CLI
+        # path) so 'validate --ui --config project.json' honours the
+        # project's validation limits and enable flags.
+        ui_config_path = args.config or os.environ.get("VALIDATOR_CONFIG_PATH")
+        try:
+            ui_config = Config(config_path=ui_config_path)
+        except (ValueError, OSError) as exc:
+            print(f"[CLI] ERROR: {exc}", file=sys.stderr)
+            return 2
+        return run(config=ui_config)
 
     if args.dryRun:
         return _dryRun(args)

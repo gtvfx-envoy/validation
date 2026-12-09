@@ -11,8 +11,13 @@ from __future__ import annotations
 
 from gt.runtime import HostType
 
-from ..env import loadUnrealAsset
-from ..errors import UnrealAPIError
+from ..metadata_keys import (
+    BOUNDS_EXTENT_X,
+    BOUNDS_EXTENT_Y,
+    BOUNDS_EXTENT_Z,
+    LOD_COUNT,
+    MATERIAL_SLOT_COUNT,
+)
 from ..registry import registry
 from .base import AbstractRule, Severity, ValidationResult
 
@@ -45,17 +50,39 @@ class StaticMeshLODCountRule(AbstractRule):
             the configured minimum and maximum bounds.
 
         """
+        # Use the context abstraction to collect metadata instead of loading
+        # the live Unreal object.
         try:
-            asset = loadUnrealAsset(asset_path)
-        except UnrealAPIError as exc:
-            return self._makeSkipped(asset_path, str(exc))
-        import unreal  # noqa: PLC0415 - deferred Unreal import
+            meta = (
+                self._validation_context.collect(asset_path)
+                if self._validation_context is not None
+                else None
+            )
+        except (AttributeError, TypeError):
+            meta = None
 
-        if not isinstance(asset, unreal.StaticMesh):
-            return self._makeSkipped(asset_path, f"Not a StaticMesh (got {type(asset).__name__}).")
+        if meta is None:
+            return self._makeSkipped(
+                asset_path,
+                "StaticMesh LOD validation requires Unreal Engine host or filesystem access.",
+            )
+
+        # Only StaticMesh assets are in scope, and missing LOD metadata
+        # (failed collection or unrelated asset class) must skip rather
+        # than evaluate as a measured zero.
+        if (meta.asset_class or "") != "StaticMesh":
+            return self._makeSkipped(
+                asset_path,
+                "StaticMesh LOD check only applies to StaticMesh assets.",
+            )
+        if LOD_COUNT not in meta.properties:
+            return self._makeSkipped(
+                asset_path,
+                "LOD count metadata is unavailable for this asset.",
+            )
 
         try:
-            lod_count = asset.get_num_lods()
+            lod_count = meta.get_int(LOD_COUNT, 0)
             min_lods: int = self.config.get("min_lod_count", 1)
             max_lods: int = self.config.get("max_lod_count", 8)
 
@@ -116,20 +143,40 @@ class StaticMeshMaterialSlotRule(AbstractRule):
             slots is within the configured limit.
 
         """
+        # Use the context abstraction to collect metadata instead of loading
+        # the live Unreal object.
         try:
-            asset = loadUnrealAsset(asset_path)
-        except UnrealAPIError as exc:
-            return self._makeSkipped(asset_path, str(exc))
-        import unreal  # noqa: PLC0415 - deferred Unreal import
+            meta = (
+                self._validation_context.collect(asset_path)
+                if self._validation_context is not None
+                else None
+            )
+        except (AttributeError, TypeError):
+            meta = None
 
-        if not isinstance(asset, unreal.StaticMesh):
-            return self._makeSkipped(asset_path, f"Not a StaticMesh (got {type(asset).__name__}).")
+        if meta is None:
+            return self._makeSkipped(
+                asset_path,
+                "StaticMesh material-slot validation requires Unreal Engine host "
+                "or filesystem access.",
+            )
+
+        # This rule only applies to StaticMesh assets, and an absent
+        # MATERIAL_SLOT_COUNT is unknown data, not a measured zero —
+        # skip instead of certifying a pass.
+        if (meta.asset_class or "") != "StaticMesh":
+            return self._makeSkipped(
+                asset_path,
+                "Material-slot check only applies to StaticMesh assets.",
+            )
+        if MATERIAL_SLOT_COUNT not in meta.properties:
+            return self._makeSkipped(
+                asset_path,
+                "Material slot count metadata is unavailable for this asset.",
+            )
 
         try:
-            try:
-                slot_count = len(asset.get_editor_property("static_materials"))
-            except Exception:  # noqa: BLE001 - Unreal bridge safety
-                slot_count = len(asset.static_materials)
+            slot_count = meta.get_int(MATERIAL_SLOT_COUNT, 0)
             max_slots: int = self.config.get("max_material_slots", 4)
 
             if slot_count > max_slots:
@@ -180,22 +227,48 @@ class StaticMeshBoundsRule(AbstractRule):
             is within the configured limit.
 
         """
+        # Use the context abstraction to collect metadata instead of loading
+        # the live Unreal object.
         try:
-            asset = loadUnrealAsset(asset_path)
-        except UnrealAPIError as exc:
-            return self._makeSkipped(asset_path, str(exc))
-        import unreal  # noqa: PLC0415 - deferred Unreal import
+            meta = (
+                self._validation_context.collect(asset_path)
+                if self._validation_context is not None
+                else None
+            )
+        except (AttributeError, TypeError):
+            meta = None
 
-        if not isinstance(asset, unreal.StaticMesh):
-            return self._makeSkipped(asset_path, f"Not a StaticMesh (got {type(asset).__name__}).")
+        if meta is None:
+            return self._makeSkipped(
+                asset_path,
+                "StaticMesh bounds validation requires Unreal Engine host or filesystem access.",
+            )
+
+        # StaticMesh-only scope: UnrealContext also populates bounds for
+        # SkeletalMesh, whose extents are validated elsewhere.
+        if getattr(meta, "asset_class", "") != "StaticMesh":
+            return self._makeSkipped(
+                asset_path,
+                f"StaticMesh bounds check applies to StaticMesh assets only "
+                f"(got '{getattr(meta, 'asset_class', 'unknown')}').",
+            )
+
+        # Unavailable bounds must not silently evaluate as a zero-size mesh —
+        # require all three extents before checking the limit.
+        if (
+            BOUNDS_EXTENT_X not in meta.properties
+            or BOUNDS_EXTENT_Y not in meta.properties
+            or BOUNDS_EXTENT_Z not in meta.properties
+        ):
+            return self._makeSkipped(
+                asset_path,
+                "Bounds extent metadata is unavailable for this asset.",
+            )
 
         try:
-            bounds = asset.get_bounding_box()
-            min_corner = bounds.min
-            max_corner = bounds.max
-            extent_x = abs(max_corner.x - min_corner.x) * 0.5
-            extent_y = abs(max_corner.y - min_corner.y) * 0.5
-            extent_z = abs(max_corner.z - min_corner.z) * 0.5
+            extent_x = meta.get_float(BOUNDS_EXTENT_X, 0.0)
+            extent_y = meta.get_float(BOUNDS_EXTENT_Y, 0.0)
+            extent_z = meta.get_float(BOUNDS_EXTENT_Z, 0.0)
             max_component = max(extent_x, extent_y, extent_z)
             max_uu: float = self.config.get("max_bounds_extent_uu", 500.0)
 

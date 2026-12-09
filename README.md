@@ -9,6 +9,21 @@ Extensive, application-agnostic asset validation framework — A comprehensive t
 - **Configurable** — JSON-based configuration for custom validation rules
 - **Reporting** — Structured reports with multiple output formats
 
+## Requirements
+
+This framework runs inside the [Envoy](https://github.com/gtvfx-envoy/envoy)
+environment and expects two runtime dependencies that Envoy assembles for you:
+
+| Dependency | Provided by | Why it's needed |
+|---|---|---|
+| `gt.runtime` (`HostType`, `RuntimeDetector`) | the `gt.globals` source Bundle | Host detection shared across all GT Tools frameworks |
+| `Qt.py` | the Envoy environment | Optional GUI layer (`gt.validator.ui`) |
+
+Always start Python through the dispatcher — `envoy python ...` (alias
+`en python ...`) — from a workspace whose Stack includes the `gt.globals`
+bundle. Importing `gt.validator` outside that environment fails fast with an
+actionable error.
+
 ## Quick Start
 
 ```python

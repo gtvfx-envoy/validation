@@ -10,6 +10,12 @@ description = "Extensive, application-agnostic asset validation framework — A 
 readme = "README.md"
 license = { file = "LICENSE" }
 
+# Runtime note: this package hard-depends on `gt.runtime` (HostType /
+# RuntimeDetector), which is NOT published to PyPI — it ships in the
+# `gt.globals` Envoy source Bundle. Run Python through the dispatcher
+# (`envoy python ...`) so the bundle's `py` directory is on PYTHONPATH.
+# See the README "Requirements" section.
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8",
@@ -53,6 +59,10 @@ ignore = [
     # @property methods. pep8-naming can't apply per-decorator exceptions,
     # so function/method naming is left unchecked here.
     "N802",
+    # Qt signals/slots are conventionally camelCase (e.g. valueChanged,
+    # textEdited) to match the Qt API. The UI layer (gt.validator.ui)
+    # follows this convention for its Signal declarations.
+    "N815",
 ]
 
 [tool.ruff.lint.pydocstyle]

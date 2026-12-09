@@ -7,17 +7,9 @@ common overdraw risk indicators.
 
 from gt.runtime import HostType
 
-from ..env import HAS_UNREAL
+from ..metadata_keys import BLEND_MODE
 from ..registry import registry
 from .base import AbstractRule, Severity, ValidationResult
-
-
-def _getMaterialBlendMode(asset) -> str:
-    """Return a material blend mode name using supported Unreal access patterns."""
-    try:
-        return str(asset.get_editor_property("blend_mode")).upper()
-    except Exception:  # noqa: BLE001 - Unreal bridge safety
-        return str(asset.blend_mode).upper()
 
 
 @registry.register
@@ -58,31 +50,23 @@ class OverdrawHeuristicRule(AbstractRule):
         if not self.isEnabled():
             return self._makeSkipped(asset_path, "Rule disabled via config.")
 
-        if not HAS_UNREAL:
+        # Read BLEND_MODE directly from the collected metadata. Loading the
+        # live host object here would inspect arbitrary assets (UnrealContext
+        # also loads textures and meshes) and breaks metadata-only contexts.
+        blend_mode = ""
+        if self._validation_context is not None:
+            try:
+                meta = self._validation_context.collect(asset_path)
+                blend_mode = meta.get_str(BLEND_MODE, "")
+            except Exception:  # noqa: BLE001 - context may not provide it
+                pass
+        if not blend_mode:
             return self._makeSkipped(
                 asset_path,
-                "Full overdraw heuristics require Unreal Editor.",
+                "Blend-mode metadata not available — overdraw heuristics require "
+                "a Material asset with collected metadata.",
             )
 
-        import unreal as _ue  # noqa: PLC0415
-
-        try:
-            asset = _ue.EditorAssetLibrary.load_asset(asset_path)
-        except Exception as exc:  # noqa: BLE001 - Unreal C++ bridge raises undocumented exceptions
-            return self._makeSkipped(asset_path, f"Failed to load asset: {exc}")
-        if asset is None or not isinstance(asset, _ue.Material):
-            return self._makeSkipped(
-                asset_path,
-                "OverdrawHeuristicRule applies to Material assets only.",
-            )
-
-        try:
-            blend_mode = _getMaterialBlendMode(asset)
-        except Exception as exc:  # noqa: BLE001 - Unreal bridge safety
-            return self._makeSkipped(
-                asset_path,
-                f"Could not read material blend mode: {exc}",
-            )
         is_translucent = "TRANSLUCENT" in blend_mode
         is_additive = "ADDITIVE" in blend_mode
 

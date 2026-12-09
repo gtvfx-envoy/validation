@@ -232,14 +232,22 @@ class TextureSampleRule(AbstractRule):
                 # single non-iterable int previously raised TypeError — the
                 # min() wrapper was a no-op bug and has been removed.
                 width = meta.properties.get("width", 0)
-                if not width:
+                height = meta.properties.get("height", 0)
+                dim = max(int(width or 0), int(height or 0))
+                if dim <= 0:
                     return self._makeSkipped(
                         asset_path,
                         "Texture MIP count validation requires mip_count or "
                         "width metadata not provided by the current context.",
                     )
-                max_dim = self.config.get("max_texture_dimension", 4096)
-                estimated_mips = max(1, int((width / max_dim).bit_length())) + 1
+                # Integer-safe mip-chain estimate: a full chain halves the
+                # larger dimension down to 1×1, independent of any configured
+                # dimension limit. (`width / max_dim` is a float, which has
+                # no bit_length(); integer arithmetic avoids that trap.)
+                estimated_mips = 1
+                while dim > 1:
+                    dim //= 2
+                    estimated_mips += 1
                 num_mips = estimated_mips
 
             if num_mips > max_samples:

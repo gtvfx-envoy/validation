@@ -105,6 +105,13 @@ class TestNiagaraEmitterCountRule(unittest.TestCase):
         result = rule.validate("/Game/FX/NS_Explosion.uasset")
         self.assertTrue(result.skipped)
 
+    def test_skips_when_measurement_unavailable(self) -> None:
+        # Absent emitter_count must skip, not certify a fabricated zero.
+        meta = AssetMetadata(path="/Game/FX/NS_Explosion.uasset", properties={})
+        rule = NiagaraEmitterCountRule(self.config, validation_context=_FakeMetadataContext(meta))
+        result = rule.validate("/Game/FX/NS_Explosion.uasset")
+        self.assertTrue(result.skipped)
+
 
 class TestNiagaraSpawnRateLimitRule(unittest.TestCase):
     """Test NiagaraSpawnRateLimitRule."""
@@ -128,6 +135,12 @@ class TestNiagaraSpawnRateLimitRule(unittest.TestCase):
         rule = NiagaraSpawnRateLimitRule(self.config, validation_context=_FakeMetadataContext(meta))
         result = rule.validate("/Game/FX/NS_Explosion.uasset")
         self.assertFalse(result.passed)
+
+    def test_skips_when_measurement_unavailable(self) -> None:
+        meta = AssetMetadata(path="/Game/FX/NS_Explosion.uasset", properties={})
+        rule = NiagaraSpawnRateLimitRule(self.config, validation_context=_FakeMetadataContext(meta))
+        result = rule.validate("/Game/FX/NS_Explosion.uasset")
+        self.assertTrue(result.skipped)
 
 
 class TestNiagaraGPUSimulationRule(unittest.TestCase):
@@ -165,6 +178,12 @@ class TestNiagaraGPUSimulationRule(unittest.TestCase):
         rule = NiagaraGPUSimulationRule(self.config, validation_context=_FakeMetadataContext(meta))
         result = rule.validate("/Game/FX/NS_Explosion.uasset")
         self.assertFalse(result.passed)
+
+    def test_skips_when_measurement_unavailable(self) -> None:
+        meta = AssetMetadata(path="/Game/FX/NS_Explosion.uasset", properties={})
+        rule = NiagaraGPUSimulationRule(self.config, validation_context=_FakeMetadataContext(meta))
+        result = rule.validate("/Game/FX/NS_Explosion.uasset")
+        self.assertTrue(result.skipped)
 
 
 if __name__ == "__main__":
