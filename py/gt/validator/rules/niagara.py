@@ -150,6 +150,14 @@ class NiagaraEmitterCountRule(AbstractRule):
                 "Emitter count validation requires metadata not provided by the current context.",
             )
 
+        # Skip rather than certify a fabricated zero when the measurement is
+        # unavailable.
+        if not meta.has("emitter_count"):
+            return self._makeSkipped(
+                asset_path,
+                "Emitter count is unavailable in the current context.",
+            )
+
         emitter_count = meta.properties.get("emitter_count", 0)
 
         if emitter_count <= max_emitters:
@@ -233,6 +241,14 @@ class NiagaraSpawnRateLimitRule(AbstractRule):
                 "Spawn rate validation requires metadata not provided by the current context.",
             )
 
+        # Skip rather than certify a fabricated zero when the measurement is
+        # unavailable.
+        if not meta.has("spawn_rate"):
+            return self._makeSkipped(
+                asset_path,
+                "Spawn rate is unavailable in the current context.",
+            )
+
         spawn_rate = meta.properties.get("spawn_rate", 0)
 
         if spawn_rate <= max_rate:
@@ -310,6 +326,14 @@ class NiagaraGPUSimulationRule(AbstractRule):
             return self._makeSkipped(
                 asset_path,
                 "GPU simulation validation requires metadata not provided by the current context.",
+            )
+
+        # Skip rather than certify a fabricated False when the measurement is
+        # unavailable.
+        if not meta.has("uses_gpu_simulation"):
+            return self._makeSkipped(
+                asset_path,
+                "GPU simulation status is unavailable in the current context.",
             )
 
         uses_gpu = meta.properties.get("uses_gpu_simulation", False)

@@ -54,9 +54,10 @@ class UnrealContext(ValidationContext):
                 "Use FilesystemContext for standalone Python mode."
             )
         self.directory = directory
-        # Per-run metadata cache: each rule calls collect() for the same asset,
-        # and every collect() would otherwise repeat the expensive main-thread
-        # SDK queries. Call :meth:`invalidate` after mutating an asset.
+        # Per-pass metadata cache: each rule calls collect() for the same
+        # asset, and every collect() would otherwise repeat the expensive
+        # main-thread SDK queries. The runner invalidates an asset before each
+        # validation pass; fixes should also invalidate after mutating one.
         self._collect_cache: dict[str, AssetMetadata] = {}
 
     # ── ValidationContext interface ─────────────────────────────────────── #
@@ -413,12 +414,7 @@ class UnrealContext(ValidationContext):
             try:
                 fx = unreal.EditorAssetLibrary.load_asset(asset_path)
                 if fx is not None:
-                    emitters = fx.get_editor_property("emitters")
-                    if emitters is not None:
-                        properties[mk.EMITTER_COUNT] = len(emitters)
-                    fixed_bounds = fx.get_editor_property("fixed_bounds")
-                    if fixed_bounds is not None:
-                        properties[mk.FIXED_BOUNDS] = bool(fixed_bounds)
+                    self._collectNiagaraProperties(fx, properties)
             except Exception:  # noqa: BLE001 - Unreal bridge safety
                 pass
 
@@ -430,6 +426,70 @@ class UnrealContext(ValidationContext):
             asset_class=asset_class,
             properties=properties,
         )
+
+    @staticmethod
+    def _collectNiagaraProperties(fx: Any, properties: dict[str, Any]) -> None:
+        """Populate Niagara measurements, each collected independently.
+
+        Emitters live on ``UNiagaraSystem`` (``emitters``); spawn rate and
+        GPU simulation live on the emitter/scalar-transport parameters. Each
+        measurement is attempted separately so a failure of one does not
+        suppress the others, and unavailable measurements are left absent so
+        consuming rules can skip instead of certifying defaults.
+
+        Args:
+            fx: The loaded Niagara system (or emitter) object.
+            properties: Metadata properties dict to update in place.
+
+        """
+        emitters = None
+        try:
+            emitters = fx.get_editor_property("emitters")
+        except Exception:  # noqa: BLE001 - Unreal bridge safety
+            emitters = None
+        if emitters is not None:
+            try:
+                properties[mk.EMITTER_COUNT] = len(emitters)
+            except Exception:  # noqa: BLE001 - Unreal bridge safety
+                pass
+
+        try:
+            fixed_bounds = fx.get_editor_property("fixed_bounds")
+            if fixed_bounds is not None:
+                properties[mk.FIXED_BOUNDS] = bool(fixed_bounds)
+        except Exception:  # noqa: BLE001 - Unreal bridge safety
+            pass
+
+        # Spawn rate / GPU simulation are per-emitter parameters. Sum spawn
+        # rates across emitters and flag GPU simulation when any emitter uses
+        # it; leave the keys absent when no emitter can be inspected.
+        targets: list[Any] = []
+        if emitters:
+            targets = list(emitters)
+        else:
+            targets = [fx]
+
+        spawn_rates: list[float] = []
+        uses_gpu_simulation: bool | None = None
+        for target in targets:
+            try:
+                spawn_rate = target.get_editor_property("spawn_rate")
+                if spawn_rate is not None:
+                    spawn_rates.append(float(spawn_rate))
+            except Exception:  # noqa: BLE001 - Unreal bridge safety
+                pass
+            try:
+                sim_target = target
+                gpu_flag = sim_target.get_editor_property("uses_gpu_simulation")
+                if gpu_flag is not None:
+                    uses_gpu_simulation = bool(uses_gpu_simulation or bool(gpu_flag))
+            except Exception:  # noqa: BLE001 - Unreal bridge safety
+                pass
+
+        if spawn_rates:
+            properties[mk.SPAWN_RATE] = sum(spawn_rates)
+        if uses_gpu_simulation is not None:
+            properties[mk.USES_GPU_SIMULATION] = uses_gpu_simulation
 
     @staticmethod
     def _getFileSize(asset_path: str) -> int:
@@ -574,28 +634,40 @@ class UnrealContext(ValidationContext):
             pass
 
     def collectPackageBlendModes(self, package_path: str) -> list[str]:
-        """Return blend-mode names for every Material in an Unreal package.
+        """Return blend-mode names for every Material in a package scope.
 
-        Used by rules that count translucent materials at package scope.
+        Used by rules that count translucent materials at package scope. The
+        aggregate limit must be evaluated against a real inventory, so an
+        individual Material/asset path is resolved to its owning directory
+        scope — never treated as the full inventory on its own.
 
         Args:
-            package_path: Unreal content path of the package/level directory.
+            package_path: Unreal content path of a package, object path, or
+                directory.
 
         Returns:
             A list of blend-mode strings (may be empty if none are readable).
 
         """
         blend_modes: list[str] = []
-        # The runner may pass either a directory scope or an individual asset
-        # path (possibly an object path like "/Game/Levels/L_Hangar.L_Hangar").
-        # list_assets() only enumerates directories, so fall back to a
-        # single-asset scope when the input yields no directory inventory.
+        # Resolve the input to a directory scope: object paths ("X.Y") lose
+        # their object name, and individual asset paths fall back to their
+        # parent directory so the aggregate check sees the whole inventory.
         package_dir = package_path.split(".", 1)[0]
         try:
             asset_paths = unreal.EditorAssetLibrary.list_assets(package_dir, recursive=True)
         except Exception:  # noqa: BLE001 - Unreal bridge safety
             asset_paths = []
         if not asset_paths:
+            # A single-asset path that is not itself a directory: validate the
+            # owning directory scope so the package-level limit stays honest.
+            parent_dir = package_dir.rsplit("/", 1)[0] if "/" in package_dir else ""
+            try:
+                asset_paths = unreal.EditorAssetLibrary.list_assets(parent_dir, recursive=True)
+            except Exception:  # noqa: BLE001 - Unreal bridge safety
+                asset_paths = []
+        if not asset_paths:
+            # Last resort: the input may be a single Material itself.
             asset_paths = [package_path]
         for ap in asset_paths:
             try:

@@ -143,6 +143,13 @@ class ValidationRunner:
         """
         results: list[ValidationResult] = []
 
+        # Drop any cached metadata for this asset before the validation pass
+        # so edits/reimports between passes are re-measured, while rules in
+        # the same pass still share one collection.
+        invalidate = getattr(self.context, "invalidate", None)
+        if callable(invalidate):
+            invalidate(asset_path)
+
         self.event_bus.emit("asset_started", asset_path=asset_path)
 
         # Check if asset is allowlisted
