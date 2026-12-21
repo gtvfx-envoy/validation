@@ -10,13 +10,15 @@ from __future__ import annotations
 import os
 import struct
 
-from .base import AssetMetadata, ValidationContext
+from .base import AssetKind, AssetMetadata, AssetRef, ValidationContext, asAssetRef
 
 
 class FilesystemContext(ValidationContext):
     """Collects asset metadata using ``os.path`` and filesystem inspection.
 
-    Available in all environments (standalone, CI, Unreal).
+    Available in all environments (standalone, CI, Unreal).  Resolves only
+    :attr:`AssetKind.FILE` references; host-scene kinds raise
+    :exc:`ValueError` because there is no scene graph to inspect.
 
     """
 
@@ -24,18 +26,30 @@ class FilesystemContext(ValidationContext):
         """Return ``True``; the filesystem context is always available."""
         return True
 
-    def collect(self, asset_path: str) -> AssetMetadata:
+    def collect(self, asset: str | AssetRef) -> AssetMetadata:
         """Collect file-level metadata for the asset.
 
         Args:
-            asset_path: Filesystem path of the asset.
+            asset: Filesystem path of the asset (legacy ``str`` contract) or
+                an :class:`AssetRef`.  Only :attr:`AssetKind.FILE` references
+                are resolvable here.
 
         Returns:
             A :class:`AssetMetadata` instance populated from ``os.path``
             calls.  ``size_bytes`` is ``0`` for paths that are not regular
             files.
 
+        Raises:
+            ValueError: If *asset* is a non-FILE :class:`AssetRef`.
+
         """
+        ref = asAssetRef(asset)
+        if ref.kind is not AssetKind.FILE:
+            raise ValueError(
+                f"FilesystemContext cannot resolve {ref.kind!r} assets; "
+                "only AssetKind.FILE is supported."
+            )
+        asset_path = ref.identifier
         basename = os.path.basename(asset_path)
         # `name` is the stem (no extension), matching UnrealContext's
         # contract where `asset_name` never includes an extension. Rules

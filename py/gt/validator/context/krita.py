@@ -7,12 +7,9 @@ Only usable when running inside Krita.
 
 from __future__ import annotations
 
-import logging
 import os
 
-from .base import AssetMetadata, ValidationContext
-
-logger = logging.getLogger(__name__)
+from .base import AssetKind, AssetMetadata, AssetRef, ValidationContext, asAssetRef
 
 
 def _has_krita() -> bool:
@@ -54,37 +51,47 @@ class KritaContext(ValidationContext):
         """Return ``True`` only when running inside Krita."""
         return self._available
 
-    def collect(self, asset_path: str) -> AssetMetadata:
-        """Collect metadata for a single Krita asset path.
+    def collect(self, asset: str | AssetRef) -> AssetMetadata:
+        """Collect metadata for a single Krita asset.
 
         Args:
-            asset_path: Filesystem or scene-relative path of the asset.
+            asset: Filesystem path (legacy ``str`` contract) or an
+                :class:`AssetRef`.  Only :attr:`AssetKind.FILE` references
+                are resolvable; Krita document/layer-level kinds are future
+                work.
 
         Returns:
             A populated :class:`AssetMetadata` instance.  ``asset_class`` is
-            set to the document type when available, otherwise empty.
+            ``"Document"`` when the file is the active Krita document.
+
+        Raises:
+            ValueError: If *asset* is a non-FILE :class:`AssetRef`.
 
         """
-        name = os.path.basename(asset_path)
-        _, ext = os.path.splitext(name)
+        ref = asAssetRef(asset)
+        if ref.kind is not AssetKind.FILE:
+            raise ValueError(
+                f"KritaContext cannot resolve {ref.kind!r} assets yet; "
+                "only AssetKind.FILE is supported."
+            )
+        asset_path = ref.identifier
+        basename = os.path.basename(asset_path)
+        stem, ext = os.path.splitext(basename)
         size = 0
         if os.path.isfile(asset_path):
             size = os.path.getsize(asset_path)
 
         asset_class = ""
         if self._available:
-            try:
-                import krita  # type: ignore[import]
+            import krita  # type: ignore[import]
 
-                doc = krita.instance().activeDocument()
-                if doc is not None and doc.fileName() == asset_path:
-                    asset_class = "Document"
-            except Exception as exc:  # noqa: BLE001 - Krita API safety
-                logger.debug("krita failed for '%s': %s", asset_path, exc)
+            doc = krita.instance().activeDocument()
+            if doc is not None and doc.fileName() == asset_path:
+                asset_class = "Document"
 
         return AssetMetadata(
             path=asset_path,
-            name=name,
+            name=stem,
             extension=ext.lower(),
             size_bytes=size,
             asset_class=asset_class,

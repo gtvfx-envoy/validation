@@ -12,7 +12,7 @@ Provides context implementations for:
 
 """
 
-from .base import AssetMetadata, ValidationContext
+from .base import AssetKind, AssetMetadata, AssetRef, ValidationContext, asAssetRef
 from .blender import BlenderContext
 from .filesystem import FilesystemContext
 from .houdini import HoudiniContext
@@ -22,7 +22,9 @@ from .maya import MayaContext
 from .unreal import UnrealContext
 
 __all__ = [
+    "AssetKind",
     "AssetMetadata",
+    "AssetRef",
     "BlenderContext",
     "FilesystemContext",
     "HoudiniContext",
@@ -31,4 +33,5 @@ __all__ = [
     "MayaContext",
     "UnrealContext",
     "ValidationContext",
+    "asAssetRef",
 ]

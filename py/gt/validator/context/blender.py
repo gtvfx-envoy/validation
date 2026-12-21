@@ -7,12 +7,9 @@ Only usable when running inside Blender.
 
 from __future__ import annotations
 
-import logging
 import os
 
-from .base import AssetMetadata, ValidationContext
-
-logger = logging.getLogger(__name__)
+from .base import AssetKind, AssetMetadata, AssetRef, ValidationContext, asAssetRef
 
 
 def _has_blender() -> bool:
@@ -31,6 +28,13 @@ class BlenderContext(ValidationContext):
     Collects asset metadata using ``bpy`` calls and file-system inspection.
     Falls back to filesystem-only collection when the Blender API is
     unavailable.
+
+    Blender scene datablocks are addressed by name: objects via
+    ``bpy.data.objects`` (:attr:`AssetKind.NODE`), materials via
+    ``bpy.data.materials`` (:attr:`AssetKind.MATERIAL`), and animation
+    actions via ``bpy.data.actions`` (:attr:`AssetKind.ANIMATION`).
+    Names are unique within a blend file, so they are persistent
+    identifiers.
 
     Args:
         directory: Optional content directory prefix to scope enumeration.
@@ -55,39 +59,168 @@ class BlenderContext(ValidationContext):
         """Return ``True`` only when running inside Blender."""
         return self._available
 
-    def collect(self, asset_path: str) -> AssetMetadata:
-        """Collect metadata for a single Blender asset path.
+    def collect(self, asset: str | AssetRef) -> AssetMetadata:
+        """Collect metadata for a single Blender asset.
 
         Args:
-            asset_path: Filesystem or scene-relative path of the asset.
+            asset: Filesystem path (legacy ``str`` contract) or an
+                :class:`AssetRef`.  :attr:`AssetKind.FILE` references are
+                inspected via ``os``; scene-graph kinds are resolved by
+                name: ``bpy.data.objects`` (NODE), ``bpy.data.materials``
+                (MATERIAL), and ``bpy.data.actions`` (ANIMATION).
+
+        Returns:
+            A populated :class:`AssetMetadata` instance.
+
+        Raises:
+            ValueError: If *asset* is a kind this context cannot resolve.
+
+        """
+        ref = asAssetRef(asset)
+        if ref.kind is AssetKind.FILE:
+            return self._collectFile(ref.identifier)
+        if ref.kind is AssetKind.NODE:
+            return self._collectNode(ref.identifier)
+        if ref.kind is AssetKind.MATERIAL:
+            return self._collectMaterial(ref.identifier)
+        if ref.kind is AssetKind.ANIMATION:
+            return self._collectAnimation(ref.identifier)
+        raise ValueError(
+            f"BlenderContext cannot resolve {ref.kind!r} assets yet; "
+            "supported kinds: FILE, NODE, MATERIAL, ANIMATION."
+        )
+
+    def _collectFile(self, asset_path: str) -> AssetMetadata:
+        """Collect filesystem-level metadata for a file reference.
+
+        Args:
+            asset_path: Filesystem path of the asset.
 
         Returns:
             A populated :class:`AssetMetadata` instance.  ``asset_class`` is
-            set to the object type name when available, otherwise empty.
+            empty; Blender object names are not derived from file paths.
 
         """
-        name = os.path.basename(asset_path)
-        _, ext = os.path.splitext(name)
+        basename = os.path.basename(asset_path)
+        stem, ext = os.path.splitext(basename)
         size = 0
         if os.path.isfile(asset_path):
             size = os.path.getsize(asset_path)
 
-        asset_class = ""
-        if self._available:
-            try:
-                import bpy  # type: ignore[import]
-
-                obj = bpy.data.objects.get(os.path.basename(asset_path))
-                if obj is not None:
-                    asset_class = str(obj.type)
-            except Exception as exc:  # noqa: BLE001 - Blender API safety
-                logger.debug("bpy failed for '%s': %s", asset_path, exc)
-
         return AssetMetadata(
             path=asset_path,
-            name=name,
+            name=stem,
             extension=ext.lower(),
             size_bytes=size,
+            asset_class="",
+            properties={},
+        )
+
+    def _collectNode(self, object_name: str) -> AssetMetadata:
+        """Collect metadata for a Blender scene object addressed by name.
+
+        Args:
+            object_name: Blender object name (e.g. ``"Cube"``).
+
+        Returns:
+            A populated :class:`AssetMetadata` instance whose ``asset_class``
+            is the object type (e.g. ``"MESH"``, ``"LIGHT"``).
+
+        Raises:
+            ValueError: If running inside Blender is unavailable or the
+                object does not exist.
+
+        """
+        return self._collectDatablock(object_name, "objects", "object", type_attr="type")
+
+    def _collectMaterial(self, material_name: str) -> AssetMetadata:
+        """Collect metadata for a Blender material datablock.
+
+        Args:
+            material_name: Material name (a ``bpy.data.materials`` key).
+
+        Returns:
+            A populated :class:`AssetMetadata` instance.  ``asset_class`` is
+            empty — material datablocks expose no single type string, so the
+            :attr:`AssetKind.MATERIAL` kind carries the category.
+
+        Raises:
+            ValueError: If running inside Blender is unavailable or the
+                material does not exist.
+
+        """
+        return self._collectDatablock(material_name, "materials", "material")
+
+    def _collectAnimation(self, action_name: str) -> AssetMetadata:
+        """Collect metadata for a Blender action datablock.
+
+        Args:
+            action_name: Action name (a ``bpy.data.actions`` key).
+
+        Returns:
+            A populated :class:`AssetMetadata` instance.  ``asset_class`` is
+            empty — action datablocks expose no single type string, so the
+            :attr:`AssetKind.ANIMATION` kind carries the category.
+
+        Raises:
+            ValueError: If running inside Blender is unavailable or the
+                action does not exist.
+
+        """
+        return self._collectDatablock(action_name, "actions", "action")
+
+    def _collectDatablock(
+        self,
+        datablock_name: str,
+        collection_name: str,
+        kind_label: str,
+        type_attr: str = "",
+    ) -> AssetMetadata:
+        """Collect metadata for a named Blender datablock.
+
+        ``bpy.data`` collections (``objects``, ``materials``, ``actions``,
+        ...) behave like dictionaries keyed by datablock name; names are
+        unique within a blend file (duplicates get ``.001``-style suffixes),
+        so they are persistent identifiers — unlike 3ds Max anim handles.
+
+        Args:
+            datablock_name: Name of the datablock (e.g. ``"Cube"``).
+            collection_name: ``bpy.data`` attribute holding the datablock
+                collection (e.g. ``"materials"``).
+            kind_label: Human-readable kind label used in error messages
+                (e.g. ``"object"``).
+            type_attr: Optional datablock attribute whose value becomes
+                ``asset_class`` (e.g. ``"type"`` for objects).  Datablocks
+                without a type string (materials, actions) pass ``""``.
+
+        Returns:
+            A populated :class:`AssetMetadata` instance.
+
+        Raises:
+            ValueError: If running inside Blender is unavailable or the
+                datablock does not exist.
+
+        """
+        if not self._available:
+            raise ValueError(
+                f"BlenderContext {kind_label} collection requires running inside Blender."
+            )
+
+        import bpy  # type: ignore[import]
+
+        datablock = getattr(bpy.data, collection_name).get(datablock_name)
+        if datablock is None:
+            raise ValueError(f"Blender {kind_label} '{datablock_name}' does not exist.")
+
+        asset_class = ""
+        if type_attr:
+            asset_class = str(getattr(datablock, type_attr, ""))
+
+        return AssetMetadata(
+            path=datablock_name,
+            name=datablock_name,
+            extension="",
+            size_bytes=0,
             asset_class=asset_class,
             properties={},
         )
