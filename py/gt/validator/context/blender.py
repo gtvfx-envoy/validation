@@ -219,8 +219,8 @@ class BlenderContext(ValidationContext):
         if len(matches) > 1:
             raise ValueError(
                 f"Blender {kind_label} name '{datablock_name}' is ambiguous "
-                f"({len(matches)} matches across libraries); qualify it with "
-                "its library."
+                f"({len(matches)} matches across libraries); datablock names "
+                "must be unique to resolve — rename or remove the duplicate."
             )
         datablock = matches[0]
 

@@ -165,7 +165,8 @@ class MaxContext(ValidationContext):
         if len(matches) > 1:
             raise ValueError(
                 f"3ds Max node name '{node_name}' is ambiguous "
-                f"({len(matches)} matches); qualify it uniquely."
+                f"({len(matches)} matches); node names must be unique to "
+                "resolve — rename one of the duplicates."
             )
         node = matches[0]
 
