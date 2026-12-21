@@ -5,6 +5,6 @@
             "python_env.json",
             "validation_env.json"
         ],
-        "alias": ["python", "-m", "gt.validator.cli"]
+        "alias": ["python", "-m", "gtvfx.validator.cli"]
     }
 }

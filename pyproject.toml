@@ -10,9 +10,9 @@ description = "Extensive, application-agnostic asset validation framework — A 
 readme = "README.md"
 license = { file = "LICENSE" }
 
-# Runtime note: this package hard-depends on `gt.runtime` (HostType /
+# Runtime note: this package hard-depends on `gtvfx.runtime` (HostType /
 # RuntimeDetector), which is NOT published to PyPI — it ships in the
-# `gt.globals` Envoy source Bundle. Run Python through the dispatcher
+# `gtvfx.globals` Envoy source Bundle. Run Python through the dispatcher
 # (`envoy python ...`) so the bundle's `py` directory is on PYTHONPATH.
 # See the README "Requirements" section.
 
@@ -33,10 +33,10 @@ docs = [
 source = "vcs"
 
 [tool.hatch.build.hooks.vcs]
-version-file = "py/gt/validator/_version.py"
+version-file = "py/gtvfx/validator/_version.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["py/gt/validator"]
+packages = ["py/gtvfx/validator"]
 
 [tool.ruff]
 line-length = 100
@@ -60,7 +60,7 @@ ignore = [
     # so function/method naming is left unchecked here.
     "N802",
     # Qt signals/slots are conventionally camelCase (e.g. valueChanged,
-    # textEdited) to match the Qt API. The UI layer (gt.validator.ui)
+    # textEdited) to match the Qt API. The UI layer (gtvfx.validator.ui)
     # follows this convention for its Signal declarations.
     "N815",
 ]

@@ -10,8 +10,8 @@ py_dir = Path(__file__).parent.parent / "py"
 import sys
 sys.path.insert(0, str(py_dir))
 
-from gt.validator.rules.base import AbstractRule
-from gt.runtime import HostType
+from gtvfx.validator.rules.base import AbstractRule
+from gtvfx.runtime import HostType
 
 
 def _check_init_signature(cls) -> str | None:
@@ -69,7 +69,7 @@ def audit_rules():
         if py_file.name.startswith("_") or py_file.name == "base.py":
             continue
         
-        module_name = f"gt.validator.rules.{py_file.stem}"
+        module_name = f"gtvfx.validator.rules.{py_file.stem}"
         try:
             module = importlib.import_module(module_name)
             rule_modules.append((module.__name__, module))

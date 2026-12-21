@@ -7,7 +7,7 @@ This file contains coding standards and guidelines that GitHub Copilot should fo
 **ALL Python commands MUST be dispatched through envoy using `en python ...`**. This is non-negotiable because:
 
 1. **Envoy concatenates the environment** - It merges multiple environment sources (system, user, project-specific) to provide a complete runtime
-2. **Dependencies won't be available otherwise** - Modules like `gt.runtime`, `gt.krita`, and other bundle dependencies are only accessible through envoy's concatenated environment
+2. **Dependencies won't be available otherwise** - Modules like `gtvfx.runtime`, `gtvfx.krita`, and other bundle dependencies are only accessible through envoy's concatenated environment
 3. **Tests must use envoy Python** - All pytest commands should run via `en python -m pytest ...` to ensure the correct Python environment is used
 
 ### Examples:
@@ -15,7 +15,7 @@ This file contains coding standards and guidelines that GitHub Copilot should fo
 # CORRECT - Always use en python for Python commands
 en python -m pytest py/
 en python audit_script.py
-en python -c "import gt.runtime; print(gt.runtime.__version__)"
+en python -c "import gtvfx.runtime; print(gtvfx.runtime.__version__)"
 
 # WRONG - Never run Python directly without envoy
 python -m pytest py/  # This will fail - missing dependencies!
@@ -23,7 +23,7 @@ python script.py       # This will fail - wrong environment!
 ```
 
 ### Why This Matters:
-- The `gt.*` packages (gt.runtime, gt.krita, etc.) are installed as part of the envoy environment
+- The `gtvfx.*` packages (gtvfx.runtime, gtvfx.krita, etc.) are installed as part of the envoy environment
 - Without envoy, Python won't find these modules in sys.path
 - CI workflows must use `en python` to ensure consistent behavior between local and CI environments
 

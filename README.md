@@ -16,18 +16,18 @@ environment and expects two runtime dependencies that Envoy assembles for you:
 
 | Dependency | Provided by | Why it's needed |
 |---|---|---|
-| `gt.runtime` (`HostType`, `RuntimeDetector`) | the `gt.globals` source Bundle | Host detection shared across all GT Tools frameworks |
-| `Qt.py` | the Envoy environment | Optional GUI layer (`gt.validator.ui`) |
+| `gtvfx.runtime` (`HostType`, `RuntimeDetector`) | the `gtvfx.globals` source Bundle | Host detection shared across all GT Tools frameworks |
+| `Qt.py` | the Envoy environment | Optional GUI layer (`gtvfx.validator.ui`) |
 
 Always start Python through the dispatcher — `envoy python ...` (alias
-`en python ...`) — from a workspace whose Stack includes the `gt.globals`
-bundle. Importing `gt.validator` outside that environment fails fast with an
+`en python ...`) — from a workspace whose Stack includes the `gtvfx.globals`
+bundle. Importing `gtvfx.validator` outside that environment fails fast with an
 actionable error.
 
 ## Quick Start
 
 ```python
-from gt.validator import ValidationRunner, Config, ValidationReport
+from gtvfx.validator import ValidationRunner, Config, ValidationReport
 
 runner = ValidationRunner(Config())
 report = runner.runAndReport("/path/to/assets")
@@ -42,8 +42,8 @@ Lint checks are read-only; apply fixes locally before pushing.
 
 Debian CI uses the runner's cached Python 3.11.9. Tests run through the pinned
 Envoy v0.6.2 native release with a temporary command environment that combines
-this checkout, the `gt.globals` source Bundle (which provides `gt.runtime`), and
-job-local development dependencies. It does not install `gt.globals` as a
+this checkout, the `gtvfx.globals` source Bundle (which provides `gtvfx.runtime`), and
+job-local development dependencies. It does not install `gtvfx.globals` as a
 Python project or depend on the runner's personal Envoy configuration.
 CLI smoke tests create temporary sample assets rather than requiring external
 content or workstation-specific paths.
@@ -53,7 +53,7 @@ content or workstation-specific paths.
 | Topic | Description |
 |---|---|
 | [Home](https://gtvfx-contrib.github.io/gt-validation/) | Overview and getting started guide |
-| [API Reference](https://gtvfx-contrib.github.io/gt-validation/reference/gt.validator/) | Complete Python API documentation |
-| [Rules Module](https://gtvfx-contrib.github.io/gt-validation/reference/gt.validator.rules/) | Validation rule definitions and implementations |
-| [Context Module](https://gtvfx-contrib.github.io/gt-validation/reference/gt.validator.context/) | Context-aware validation utilities |
-| [Reporting Module](https://gtvfx-contrib.github.io/gt-validation/reference/gt.validator.reporting/) | Report generation and output formatting | |
+| [API Reference](https://gtvfx-contrib.github.io/gt-validation/reference/gtvfx.validator/) | Complete Python API documentation |
+| [Rules Module](https://gtvfx-contrib.github.io/gt-validation/reference/gtvfx.validator.rules/) | Validation rule definitions and implementations |
+| [Context Module](https://gtvfx-contrib.github.io/gt-validation/reference/gtvfx.validator.context/) | Context-aware validation utilities |
+| [Reporting Module](https://gtvfx-contrib.github.io/gt-validation/reference/gtvfx.validator.reporting/) | Report generation and output formatting | |

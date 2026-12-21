@@ -12,7 +12,7 @@ Extensive, application-agnostic asset validation framework — A comprehensive t
 ## Quick Start
 
 ```python
-from gt.validator import ValidationRunner, Config, ValidationReport
+from gtvfx.validator import ValidationRunner, Config, ValidationReport
 
 runner = ValidationRunner(Config())
 report = runner.runAndReport("/path/to/assets")
@@ -24,10 +24,10 @@ print(report.summaryLine())
 | Topic | Description |
 |---|---|
 | [Home](https://gtvfx-contrib.github.io/gt-validation/) | Overview and getting started guide |
-| [API Reference](https://gtvfx-contrib.github.io/gt-validation/reference/gt.validator/) | Complete Python API documentation |
-| [Rules Module](https://gtvfx-contrib.github.io/gt-validation/reference/gt.validator.rules/) | Validation rule definitions and implementations |
-| [Context Module](https://gtvfx-contrib.github.io/gt-validation/reference/gt.validator.context/) | Context-aware validation utilities |
-| [Reporting Module](https://gtvfx-contrib.github.io/gt-validation/reference/gt.validator.reporting/) | Report generation and output formatting |
+| [API Reference](https://gtvfx-contrib.github.io/gt-validation/reference/gtvfx.validator/) | Complete Python API documentation |
+| [Rules Module](https://gtvfx-contrib.github.io/gt-validation/reference/gtvfx.validator.rules/) | Validation rule definitions and implementations |
+| [Context Module](https://gtvfx-contrib.github.io/gt-validation/reference/gtvfx.validator.context/) | Context-aware validation utilities |
+| [Reporting Module](https://gtvfx-contrib.github.io/gt-validation/reference/gtvfx.validator.reporting/) | Report generation and output formatting |
 
 ## Installation
 
