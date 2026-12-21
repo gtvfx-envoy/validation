@@ -13,7 +13,7 @@ from typing import Any
 
 from .. import metadata_keys as mk
 from ..env import HAS_UNREAL
-from .base import AssetMetadata, ValidationContext
+from .base import AssetKind, AssetMetadata, AssetRef, ValidationContext, asAssetRef
 
 logger = logging.getLogger(__name__)
 
@@ -66,21 +66,35 @@ class UnrealContext(ValidationContext):
         """Return True — this context is only instantiated when Unreal is live."""
         return HAS_UNREAL
 
-    def collect(self, asset_path: str) -> AssetMetadata:
-        """Collect metadata for a single asset path.
+    def collect(self, asset_path: str | AssetRef) -> AssetMetadata:
+        """Collect metadata for a single asset.
 
         Populates ``properties`` with asset-class-specific data using the
         canonical keys from :mod:`gt.validator.metadata_keys` so that rules
         can read them without importing ``unreal`` directly.
 
         Args:
-            asset_path: Content-browser path of the asset to inspect.
+            asset_path: Content-browser path of the asset to inspect (legacy
+                ``str`` contract) or an :class:`AssetRef`.  Only
+                :attr:`AssetKind.FILE` references are resolvable; Unreal
+                content is addressed by content-browser path, not by the
+                DCC scene kinds.
 
         Returns:
             A populated :class:`AssetMetadata` instance, or a default instance
             with only ``path`` set if loading fails.
 
+        Raises:
+            ValueError: If *asset_path* is a non-FILE :class:`AssetRef`.
+
         """
+        ref = asAssetRef(asset_path)
+        if ref.kind is not AssetKind.FILE:
+            raise ValueError(
+                f"UnrealContext cannot resolve {ref.kind!r} assets; "
+                "only AssetKind.FILE is supported."
+            )
+        asset_path = ref.identifier
         cached = self._collect_cache.get(asset_path)
         if cached is not None:
             return cached

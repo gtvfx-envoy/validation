@@ -16,7 +16,66 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import Any
+
+
+class AssetKind(Enum):
+    """Cross-host vocabulary for what an :class:`AssetRef` points to.
+
+    Each host context interprets the kinds it supports; kinds a host cannot
+    resolve raise :exc:`ValueError` from :meth:`ValidationContext.collect`.
+    The common resolvable kind is :attr:`FILE`; scene-graph kinds
+    (:attr:`NODE`, :attr:`MATERIAL`, :attr:`ANIMATION`, :attr:`TEXTURE`)
+    are filled in per host as host-specific collection logic is added.
+
+    """
+
+    FILE = "file"
+    NODE = "node"
+    MATERIAL = "material"
+    ANIMATION = "animation"
+    TEXTURE = "texture"
+
+
+@dataclass(frozen=True)
+class AssetRef:
+    """General reference to an asset that a :class:`ValidationContext` interprets.
+
+    More general than a bare filesystem path: *kind* says what the reference
+    points to and *identifier* is the host-native way of addressing it — a
+    filesystem path for :attr:`AssetKind.FILE`, a node name for
+    :attr:`AssetKind.NODE`, and so on.
+
+    Identifiers must be persistent across sessions (names, paths).  Do not
+    use volatile host handles as identifiers — e.g. 3ds Max anim handles
+    (``mxs.getHandleByAnim``) are unique per session and die with the scene.
+
+    Attributes:
+        kind: What the reference points to.
+        identifier: Host-native addressing string (path, node name, ...).
+
+    """
+
+    kind: AssetKind
+    identifier: str
+
+
+def asAssetRef(asset: str | AssetRef) -> AssetRef:
+    """Normalise a legacy filesystem-path string into an :class:`AssetRef`.
+
+    Args:
+        asset: A bare filesystem/content path (legacy contract) or an
+            already-built :class:`AssetRef`.
+
+    Returns:
+        The :class:`AssetRef` for *asset*; bare strings become
+        ``AssetRef(AssetKind.FILE, asset)``.
+
+    """
+    if isinstance(asset, AssetRef):
+        return asset
+    return AssetRef(AssetKind.FILE, asset)
 
 
 @dataclass
@@ -27,7 +86,9 @@ class AssetMetadata:
 
     Attributes:
         path: Filesystem or content-browser path to the asset.
-        name: Basename of the asset (no extension for Unreal assets).
+        name: Asset name — the file stem (basename without extension) for
+            FILE references; the reference identifier itself for scene-graph
+            references (node names, HIP paths, datablock names).
         extension: Lowercase file extension including the dot (e.g. ``".uasset"``).
         size_bytes: File size in bytes; ``0`` when unavailable.
         asset_class: Unreal asset class name (e.g. ``"StaticMesh"``); empty
@@ -116,20 +177,31 @@ class AssetMetadata:
 class ValidationContext(ABC):
     """Abstract base for context adapters.
 
-    A context knows how to collect :class:`AssetMetadata` for a given path.
-    Concrete implementations: :class:`FilesystemContext`, :class:`UnrealContext`.
+    A context knows how to collect :class:`AssetMetadata` for a given asset.
+    Concrete implementations: :class:`FilesystemContext`, :class:`UnrealContext`,
+    and the DCC contexts (:mod:`gt.validator.context.maya`, etc.).
 
     """
 
     @abstractmethod
-    def collect(self, asset_path: str) -> AssetMetadata:
-        """Collect metadata for the asset at the given path.
+    def collect(self, asset_path: str | AssetRef) -> AssetMetadata:
+        """Collect metadata for the referenced asset.
+
+        Accepts the legacy filesystem/content-browser path string (treated as
+        ``AssetRef(AssetKind.FILE, path)``) or a general :class:`AssetRef`.
+        Host-specific kinds (scene nodes, materials, ...) are resolved with
+        host-specific logic; kinds a host cannot resolve raise
+        :exc:`ValueError`.
 
         Args:
-            asset_path: Filesystem or content-browser path of the asset.
+            asset_path: Filesystem/content-browser path, or a general
+                :class:`AssetRef`.
 
         Returns:
             A populated :class:`AssetMetadata` instance for the asset.
+
+        Raises:
+            ValueError: If the context cannot resolve *asset_path*'s kind.
 
         """
         ...

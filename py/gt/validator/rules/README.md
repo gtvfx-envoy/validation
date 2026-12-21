@@ -4,6 +4,24 @@
 
 The validation framework supports context-aware rules that automatically filter based on the current runtime environment (Unreal, Maya, Max, Houdini, Blender, Krita, or Standalone). Rules read all asset data through the **context abstraction** (`ValidationContext` / `AssetMetadata`) — they never import host SDKs directly.
 
+`ValidationContext.collect()` accepts a filesystem path string (the legacy contract) or a general `AssetRef(kind, identifier)` for host-scene assets. Identifiers must be persistent across sessions — names and paths, never per-session handles (e.g. 3ds Max anim handles). Kinds a context cannot resolve raise `ValueError`.
+
+Current per-host kind support:
+
+| Context | FILE | NODE | MATERIAL | ANIMATION | TEXTURE |
+|---|---|---|---|---|---|
+| Max | ✓ | ✓ (`mxs.getNodeByName`) | — | — | — |
+| Maya | ✓ | ✓ (`cmds.nodeType`) | ✓ (materials are scene nodes) | — | — |
+| Houdini | ✓ | ✓ (`hou.node`) | ✓ (materials live at HIP paths) | — | — |
+| Blender | ✓ | ✓ (`bpy.data.objects`) | ✓ (`bpy.data.materials`) | ✓ (`bpy.data.actions`) | — |
+| Krita | ✓ | — | — | — | — |
+| Unreal | ✓ | — | — | — | — |
+| Filesystem | ✓ | — | — | — | — |
+
+3ds Max deliberately leaves MATERIAL unresolved: MAXScript material libraries support name indexing, but which library (or whether scene materials) a name refers to is ambiguous. TEXTURE semantics vary too widely across hosts to standardise yet.
+
+`AssetMetadata.name` is always the **stem** for FILE references (basename without extension, matching `rules/naming.py`) and the identifier itself for scene-graph references.
+
 ## Key Changes
 
 ### 1. Context-Aware Rules
