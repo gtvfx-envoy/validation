@@ -69,7 +69,9 @@ try:
     # Unreal's Python interpreter persists between script executions.  Purge any
     # previously loaded gtvfx.validator package so this session's version loads
     # cleanly (gtvfx.runtime is left alone — it does not change between runs).
-    for _k in [k for k in sys.modules if k == "gtvfx.validator" or k.startswith("gtvfx.validator.")]:
+    for _k in [
+        k for k in sys.modules if k == "gtvfx.validator" or k.startswith("gtvfx.validator.")
+    ]:
         del sys.modules[_k]
 
     # ── Unreal guard ─────────────────────────────────────────────────────── #
