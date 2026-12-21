@@ -62,7 +62,7 @@ class TestFileKind(unittest.TestCase):
 
 
 class _FakeNode:
-    """Stand-in for a host scene node."""
+    """Stand-in for a host scene node (Houdini-style ``type().name()``)."""
 
     def __init__(self, type_name: str) -> None:
         """Store the type name the fake host reports."""
@@ -77,16 +77,31 @@ class _FakeNode:
         return self._type_name
 
 
+class _FakeMaxNode:
+    """Stand-in for a pymxs node: ``name`` is a plain string property."""
+
+    def __init__(self, node_name: str) -> None:
+        """Store the scene node name, like the real ``name`` property."""
+        self.name = node_name
+
+
 class _FakeMaxRuntime:
     """Stand-in for ``pymxs.runtime``."""
 
     def __init__(self) -> None:
         """Seed the fake scene with one named node."""
-        self.nodes = {"Sphere001": _FakeNode("Teapot")}
+        self.nodes = [_FakeMaxNode("Sphere001")]
 
-    def getNodeByName(self, name: str):  # noqa: N802 - pymxs is case-insensitive
-        """Return the fake node for *name*, or ``None`` when missing."""
-        return self.nodes.get(name)
+    def getNodeByName(self, name: str, all: bool = False):  # noqa: A002, N802 - pymxs API
+        """Mimic MAXScript's case-insensitive name lookup.
+
+        With ``all=True`` returns every match (an empty list when none);
+        the default single-match form returns the first, like the real API.
+        """
+        matches = [n for n in self.nodes if n.name.upper() == name.upper()]
+        if all:
+            return matches
+        return matches[0] if matches else None
 
     def classOf(self, node: object) -> str:
         """Return a stringified class name, like the real marshalling."""
@@ -129,6 +144,38 @@ class TestMaxNodeCollection(unittest.TestCase):
         ctx = MaxContext()
         with self.assertRaises(ValueError):
             ctx.collect(AssetRef(AssetKind.MATERIAL, "foo"))
+
+
+class TestMaxNodeNameAmbiguity(unittest.TestCase):
+    """Duplicate or case-variant node names are rejected, not guessed."""
+
+    def setUp(self) -> None:
+        """Inject a fake pymxs runtime with a duplicated node name."""
+        self.runtime = _FakeMaxRuntime()
+        self.runtime.nodes = [_FakeMaxNode("Sphere001"), _FakeMaxNode("Sphere001")]
+        fake_pymxs = types.ModuleType("pymxs")
+        fake_pymxs.runtime = self.runtime  # type: ignore[attr-defined]
+        sys.modules["pymxs"] = fake_pymxs
+        sys.modules["pymxs.runtime"] = self.runtime
+        self.addCleanup(self._restore)
+
+    def _restore(self) -> None:
+        """Remove the fake pymxs modules after the test."""
+        sys.modules.pop("pymxs", None)
+        sys.modules.pop("pymxs.runtime", None)
+
+    def testDuplicateNamesRaise(self) -> None:
+        """A name matching several nodes fails loudly."""
+        ctx = MaxContext()
+        with self.assertRaises(ValueError) as raised:
+            ctx.collect(AssetRef(AssetKind.NODE, "Sphere001"))
+        self.assertIn("ambiguous", str(raised.exception))
+
+    def testCaseVariantNameRaises(self) -> None:
+        """MAXScript's case-insensitive lookup must not resolve near-miss names."""
+        ctx = MaxContext()
+        with self.assertRaises(ValueError):
+            ctx.collect(AssetRef(AssetKind.NODE, "sphere001"))
 
 
 class TestMayaNodeCollection(unittest.TestCase):

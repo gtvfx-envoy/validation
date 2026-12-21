@@ -129,9 +129,12 @@ class MaxContext(ValidationContext):
     def _collectNode(self, node_name: str) -> AssetMetadata:
         """Collect metadata for a 3ds Max scene node addressed by name.
 
-        ``mxs.getNodeByName`` returns MAXScript ``undefined`` when no node
-        has *node_name*.  The node's MAXScript class is read with
-        ``mxs.classOf``.
+        ``mxs.getNodeByName`` is queried with ``all=True`` and the matches
+        are filtered to exact, case-sensitive name equality: MAXScript name
+        lookups are case-insensitive and can return a *different* node with
+        a near-miss or duplicated name, so the default single-match form is
+        not safe for stable references.  The node's MAXScript class is read
+        with ``mxs.classOf``.
 
         Args:
             node_name: 3ds Max scene node name (e.g. ``"Sphere001"``).
@@ -142,8 +145,8 @@ class MaxContext(ValidationContext):
             string form depends on pymxs marshalling).
 
         Raises:
-            ValueError: If running outside 3ds Max or the node does not
-                exist.
+            ValueError: If running outside 3ds Max, or unless exactly one
+                node matches *node_name* exactly (missing or ambiguous).
 
         """
         if not self._available:
@@ -152,9 +155,19 @@ class MaxContext(ValidationContext):
         import pymxs
 
         mxs = pymxs.runtime
-        node = mxs.getNodeByName(node_name)
-        if node is None:
+        matches = [
+            node
+            for node in mxs.getNodeByName(node_name, all=True)
+            if node is not None and str(node.name) == node_name
+        ]
+        if not matches:
             raise ValueError(f"3ds Max node '{node_name}' does not exist.")
+        if len(matches) > 1:
+            raise ValueError(
+                f"3ds Max node name '{node_name}' is ambiguous "
+                f"({len(matches)} matches); qualify it uniquely."
+            )
+        node = matches[0]
 
         try:
             asset_class = str(mxs.classOf(node))
