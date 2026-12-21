@@ -51,11 +51,11 @@ class KritaContext(ValidationContext):
         """Return ``True`` only when running inside Krita."""
         return self._available
 
-    def collect(self, asset: str | AssetRef) -> AssetMetadata:
+    def collect(self, asset_path: str | AssetRef) -> AssetMetadata:
         """Collect metadata for a single Krita asset.
 
         Args:
-            asset: Filesystem path (legacy ``str`` contract) or an
+            asset_path: Filesystem path (legacy ``str`` contract) or an
                 :class:`AssetRef`.  Only :attr:`AssetKind.FILE` references
                 are resolvable; Krita document/layer-level kinds are future
                 work.
@@ -65,10 +65,10 @@ class KritaContext(ValidationContext):
             ``"Document"`` when the file is the active Krita document.
 
         Raises:
-            ValueError: If *asset* is a non-FILE :class:`AssetRef`.
+            ValueError: If *asset_path* is a non-FILE :class:`AssetRef`.
 
         """
-        ref = asAssetRef(asset)
+        ref = asAssetRef(asset_path)
         if ref.kind is not AssetKind.FILE:
             raise ValueError(
                 f"KritaContext cannot resolve {ref.kind!r} assets yet; "
@@ -85,7 +85,7 @@ class KritaContext(ValidationContext):
         if self._available:
             import krita  # type: ignore[import]
 
-            doc = krita.instance().activeDocument()
+            doc = krita.Krita.instance().activeDocument()
             if doc is not None and doc.fileName() == asset_path:
                 asset_class = "Document"
 

@@ -66,7 +66,7 @@ class UnrealContext(ValidationContext):
         """Return True — this context is only instantiated when Unreal is live."""
         return HAS_UNREAL
 
-    def collect(self, asset: str | AssetRef) -> AssetMetadata:
+    def collect(self, asset_path: str | AssetRef) -> AssetMetadata:
         """Collect metadata for a single asset.
 
         Populates ``properties`` with asset-class-specific data using the
@@ -74,7 +74,7 @@ class UnrealContext(ValidationContext):
         can read them without importing ``unreal`` directly.
 
         Args:
-            asset: Content-browser path of the asset to inspect (legacy
+            asset_path: Content-browser path of the asset to inspect (legacy
                 ``str`` contract) or an :class:`AssetRef`.  Only
                 :attr:`AssetKind.FILE` references are resolvable; Unreal
                 content is addressed by content-browser path, not by the
@@ -85,10 +85,10 @@ class UnrealContext(ValidationContext):
             with only ``path`` set if loading fails.
 
         Raises:
-            ValueError: If *asset* is a non-FILE :class:`AssetRef`.
+            ValueError: If *asset_path* is a non-FILE :class:`AssetRef`.
 
         """
-        ref = asAssetRef(asset)
+        ref = asAssetRef(asset_path)
         if ref.kind is not AssetKind.FILE:
             raise ValueError(
                 f"UnrealContext cannot resolve {ref.kind!r} assets; "

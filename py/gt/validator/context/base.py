@@ -184,7 +184,7 @@ class ValidationContext(ABC):
     """
 
     @abstractmethod
-    def collect(self, asset: str | AssetRef) -> AssetMetadata:
+    def collect(self, asset_path: str | AssetRef) -> AssetMetadata:
         """Collect metadata for the referenced asset.
 
         Accepts the legacy filesystem/content-browser path string (treated as
@@ -194,14 +194,14 @@ class ValidationContext(ABC):
         :exc:`ValueError`.
 
         Args:
-            asset: Filesystem/content-browser path, or a general
+            asset_path: Filesystem/content-browser path, or a general
                 :class:`AssetRef`.
 
         Returns:
             A populated :class:`AssetMetadata` instance for the asset.
 
         Raises:
-            ValueError: If the context cannot resolve *asset*'s kind.
+            ValueError: If the context cannot resolve *asset_path*'s kind.
 
         """
         ...

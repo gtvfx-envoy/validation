@@ -57,11 +57,11 @@ class HoudiniContext(ValidationContext):
         """Return ``True`` only when running inside Houdini."""
         return self._available
 
-    def collect(self, asset: str | AssetRef) -> AssetMetadata:
+    def collect(self, asset_path: str | AssetRef) -> AssetMetadata:
         """Collect metadata for a single Houdini asset.
 
         Args:
-            asset: Filesystem path (legacy ``str`` contract) or an
+            asset_path: Filesystem path (legacy ``str`` contract) or an
                 :class:`AssetRef`.  :attr:`AssetKind.FILE` references are
                 inspected via ``os``; :attr:`AssetKind.NODE` and
                 :attr:`AssetKind.MATERIAL` references are resolved by HIP
@@ -72,10 +72,10 @@ class HoudiniContext(ValidationContext):
             A populated :class:`AssetMetadata` instance.
 
         Raises:
-            ValueError: If *asset* is a kind this context cannot resolve.
+            ValueError: If *asset_path* is a kind this context cannot resolve.
 
         """
-        ref = asAssetRef(asset)
+        ref = asAssetRef(asset_path)
         if ref.kind is AssetKind.FILE:
             return self._collectFile(ref.identifier)
         if ref.kind in (AssetKind.NODE, AssetKind.MATERIAL):

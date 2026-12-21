@@ -59,11 +59,11 @@ class BlenderContext(ValidationContext):
         """Return ``True`` only when running inside Blender."""
         return self._available
 
-    def collect(self, asset: str | AssetRef) -> AssetMetadata:
+    def collect(self, asset_path: str | AssetRef) -> AssetMetadata:
         """Collect metadata for a single Blender asset.
 
         Args:
-            asset: Filesystem path (legacy ``str`` contract) or an
+            asset_path: Filesystem path (legacy ``str`` contract) or an
                 :class:`AssetRef`.  :attr:`AssetKind.FILE` references are
                 inspected via ``os``; scene-graph kinds are resolved by
                 name: ``bpy.data.objects`` (NODE), ``bpy.data.materials``
@@ -73,10 +73,10 @@ class BlenderContext(ValidationContext):
             A populated :class:`AssetMetadata` instance.
 
         Raises:
-            ValueError: If *asset* is a kind this context cannot resolve.
+            ValueError: If *asset_path* is a kind this context cannot resolve.
 
         """
-        ref = asAssetRef(asset)
+        ref = asAssetRef(asset_path)
         if ref.kind is AssetKind.FILE:
             return self._collectFile(ref.identifier)
         if ref.kind is AssetKind.NODE:
@@ -179,9 +179,10 @@ class BlenderContext(ValidationContext):
         """Collect metadata for a named Blender datablock.
 
         ``bpy.data`` collections (``objects``, ``materials``, ``actions``,
-        ...) behave like dictionaries keyed by datablock name; names are
-        unique within a blend file (duplicates get ``.001``-style suffixes),
-        so they are persistent identifiers — unlike 3ds Max anim handles.
+        ...) are searched by datablock name; names are unique within an ID
+        type and library, so they are persistent identifiers — unlike 3ds
+        Max anim handles. Names duplicated across linked libraries are
+        rejected with :exc:`ValueError` rather than resolved arbitrarily.
 
         Args:
             datablock_name: Name of the datablock (e.g. ``"Cube"``).
@@ -208,9 +209,20 @@ class BlenderContext(ValidationContext):
 
         import bpy  # type: ignore[import]
 
-        datablock = getattr(bpy.data, collection_name).get(datablock_name)
-        if datablock is None:
+        # Datablock names are unique within an ID type and library, not
+        # across local and linked libraries — scan the collection and reject
+        # ambiguous names instead of silently picking one.
+        collection = getattr(bpy.data, collection_name)
+        matches = [db for db in collection if db.name == datablock_name]
+        if not matches:
             raise ValueError(f"Blender {kind_label} '{datablock_name}' does not exist.")
+        if len(matches) > 1:
+            raise ValueError(
+                f"Blender {kind_label} name '{datablock_name}' is ambiguous "
+                f"({len(matches)} matches across libraries); qualify it with "
+                "its library."
+            )
+        datablock = matches[0]
 
         asset_class = ""
         if type_attr:

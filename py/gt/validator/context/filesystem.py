@@ -26,11 +26,11 @@ class FilesystemContext(ValidationContext):
         """Return ``True``; the filesystem context is always available."""
         return True
 
-    def collect(self, asset: str | AssetRef) -> AssetMetadata:
+    def collect(self, asset_path: str | AssetRef) -> AssetMetadata:
         """Collect file-level metadata for the asset.
 
         Args:
-            asset: Filesystem path of the asset (legacy ``str`` contract) or
+            asset_path: Filesystem path of the asset (legacy ``str`` contract) or
                 an :class:`AssetRef`.  Only :attr:`AssetKind.FILE` references
                 are resolvable here.
 
@@ -40,10 +40,10 @@ class FilesystemContext(ValidationContext):
             files.
 
         Raises:
-            ValueError: If *asset* is a non-FILE :class:`AssetRef`.
+            ValueError: If *asset_path* is a non-FILE :class:`AssetRef`.
 
         """
-        ref = asAssetRef(asset)
+        ref = asAssetRef(asset_path)
         if ref.kind is not AssetKind.FILE:
             raise ValueError(
                 f"FilesystemContext cannot resolve {ref.kind!r} assets; "

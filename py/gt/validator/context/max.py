@@ -58,7 +58,7 @@ class MaxContext(ValidationContext):
         """Return ``True`` only when running inside 3ds Max."""
         return self._available
 
-    def collect(self, asset: str | AssetRef) -> AssetMetadata:
+    def collect(self, asset_path: str | AssetRef) -> AssetMetadata:
         """Collect metadata for a single 3ds Max asset.
 
         3ds Max scene nodes are addressed by name
@@ -78,7 +78,7 @@ class MaxContext(ValidationContext):
         TEXTURE semantics vary too widely across hosts to standardise yet.
 
         Args:
-            asset: Filesystem path (legacy ``str`` contract) or an
+            asset_path: Filesystem path (legacy ``str`` contract) or an
                 :class:`AssetRef`.  :attr:`AssetKind.FILE` references are
                 inspected via ``os``; :attr:`AssetKind.NODE` references are
                 resolved by node name via ``mxs.getNodeByName``.
@@ -88,10 +88,10 @@ class MaxContext(ValidationContext):
             the MAXScript class name for NODE references, empty otherwise.
 
         Raises:
-            ValueError: If *asset* is a kind this context cannot resolve.
+            ValueError: If *asset_path* is a kind this context cannot resolve.
 
         """
-        ref = asAssetRef(asset)
+        ref = asAssetRef(asset_path)
         if ref.kind is AssetKind.FILE:
             return self._collectFile(ref.identifier)
         if ref.kind is AssetKind.NODE:

@@ -148,8 +148,11 @@ class TestMayaNodeCollection(unittest.TestCase):
         self.addCleanup(self._restore)
 
     def _fake_node_type(self, node_name: str, fully_qualified_name: bool = False) -> str:
-        """Return the fake node type, or empty string when missing."""
-        return self.node_types.get(node_name, "")
+        """Return the fake node type, like real cmds.nodeType."""
+        if node_name not in self.node_types:
+            # Real cmds.nodeType() raises RuntimeError for missing nodes.
+            raise RuntimeError(f"No object matching '{node_name}' found.")
+        return self.node_types[node_name]
 
     def _restore(self) -> None:
         """Remove the fake maya modules after the test."""
@@ -224,18 +227,13 @@ class TestBlenderNodeCollection(unittest.TestCase):
         """Inject a fake bpy module."""
         fake_bpy = types.ModuleType("bpy")
         # Blender objects expose ``type`` as a string attribute (e.g. "MESH"),
-        # unlike Houdini nodes where ``type()`` is a callable.
-        fake_objects = types.SimpleNamespace(
-            get=lambda name: types.SimpleNamespace(type="MESH") if name == "Cube" else None
-        )
-        # Material and action datablocks expose no single type string, so
-        # their collections only need dict-like ``get`` behaviour.
-        fake_materials = types.SimpleNamespace(
-            get=lambda name: types.SimpleNamespace() if name == "mat1" else None
-        )
-        fake_actions = types.SimpleNamespace(
-            get=lambda name: types.SimpleNamespace() if name == "action1" else None
-        )
+        # unlike Houdini nodes where ``type()`` is a callable. bpy.data
+        # collections are searched by iterating datablocks and comparing
+        # ``name`` — mirror that shape in the fakes.
+        fake_objects = [types.SimpleNamespace(name="Cube", type="MESH")]
+        # Material and action datablocks expose no single type string.
+        fake_materials = [types.SimpleNamespace(name="mat1")]
+        fake_actions = [types.SimpleNamespace(name="action1")]
         fake_bpy.data = types.SimpleNamespace(
             objects=fake_objects, materials=fake_materials, actions=fake_actions
         )  # type: ignore[attr-defined]
@@ -283,6 +281,47 @@ class TestBlenderNodeCollection(unittest.TestCase):
         ctx = BlenderContext()
         with self.assertRaises(ValueError):
             ctx.collect(AssetRef(AssetKind.TEXTURE, "tex1"))
+
+
+class TestBlenderAmbiguousDatablock(unittest.TestCase):
+    """Datablock names duplicated across linked libraries are rejected."""
+
+    def setUp(self) -> None:
+        """Inject a fake bpy module with a duplicated name."""
+        fake_bpy = types.ModuleType("bpy")
+        fake_objects = [
+            types.SimpleNamespace(name="Cube", type="MESH"),
+            types.SimpleNamespace(name="Cube", type="MESH"),
+        ]
+        fake_bpy.data = types.SimpleNamespace(objects=fake_objects)  # type: ignore[attr-defined]
+        sys.modules["bpy"] = fake_bpy
+        self.addCleanup(lambda: sys.modules.pop("bpy", None))
+
+    def testAmbiguousNameRaises(self) -> None:
+        """A name matching multiple datablocks fails loudly."""
+        ctx = BlenderContext()
+        with self.assertRaises(ValueError) as raised:
+            ctx.collect(AssetRef(AssetKind.NODE, "Cube"))
+        self.assertIn("ambiguous", str(raised.exception))
+
+
+class TestLegacyKeywordContract(unittest.TestCase):
+    """Legacy ``collect(asset_path=...)`` keyword calls still work."""
+
+    def testKeywordCallAcceptedByAllContexts(self) -> None:
+        """The abstract contract keeps ``asset_path`` as the parameter name."""
+        contexts = (
+            FilesystemContext(),
+            MaxContext(),
+            MayaContext(),
+            HoudiniContext(),
+            BlenderContext(),
+            KritaContext(),
+        )
+        for ctx in contexts:
+            with self.subTest(context=type(ctx).__name__):
+                meta = ctx.collect(asset_path="/assets/hero.ma")
+                self.assertEqual(meta.path, "/assets/hero.ma")
 
 
 class TestFileStemConsistency(unittest.TestCase):

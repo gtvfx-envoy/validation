@@ -53,11 +53,11 @@ class MayaContext(ValidationContext):
         """Return ``True`` only when running inside Maya."""
         return self._available
 
-    def collect(self, asset: str | AssetRef) -> AssetMetadata:
+    def collect(self, asset_path: str | AssetRef) -> AssetMetadata:
         """Collect metadata for a single Maya asset.
 
         Args:
-            asset: Filesystem path (legacy ``str`` contract) or an
+            asset_path: Filesystem path (legacy ``str`` contract) or an
                 :class:`AssetRef`.  :attr:`AssetKind.FILE` references are
                 inspected via ``os``; :attr:`AssetKind.NODE` and
                 :attr:`AssetKind.MATERIAL` references are resolved by node
@@ -70,10 +70,10 @@ class MayaContext(ValidationContext):
             empty.
 
         Raises:
-            ValueError: If *asset* is a kind this context cannot resolve.
+            ValueError: If *asset_path* is a kind this context cannot resolve.
 
         """
-        ref = asAssetRef(asset)
+        ref = asAssetRef(asset_path)
         if ref.kind is AssetKind.FILE:
             return self._collectFile(ref.identifier)
         if ref.kind in (AssetKind.NODE, AssetKind.MATERIAL):
@@ -133,9 +133,13 @@ class MayaContext(ValidationContext):
 
         import maya.cmds as cmds  # type: ignore[import]
 
-        node_type = cmds.nodeType(node_name)
-        if not node_type:
-            raise ValueError(f"Maya node '{node_name}' does not exist.")
+        try:
+            node_type = cmds.nodeType(node_name)
+        except RuntimeError:
+            # Real cmds.nodeType() raises RuntimeError for a missing node
+            # rather than returning a falsy value; translate it so callers
+            # see the documented ValueError contract.
+            raise ValueError(f"Maya node '{node_name}' does not exist.") from None
 
         return AssetMetadata(
             path=node_name,
