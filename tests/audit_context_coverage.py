@@ -61,7 +61,7 @@ def _check_init_signature(cls) -> str | None:
 
 def audit_rules():
     """Audit all rule classes for context coverage."""
-    rules_dir = py_dir / "gt" / "validator" / "rules"
+    rules_dir = py_dir / "gtvfx" / "validator" / "rules"
     
     # Import all rule modules
     rule_modules = []

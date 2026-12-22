@@ -6,7 +6,7 @@ rules from the rules subpackage.
 
 Usage::
 
-    from validator.registry import registry
+    from gtvfx.validator.registry import registry
 
     @registry.register
     class MyRule(AbstractRule):
@@ -37,7 +37,7 @@ class RuleRegistry:
     after ``__new__`` — can never reset an already-populated registry.
 
     Lifecycle inside a running process:
-        1. ``import validator.registry`` → singleton created (empty).
+        1. ``import gtvfx.validator.registry`` → singleton created (empty).
         2. ``runner.discover()`` called → rule modules imported.
         3. Each module-level ``@registry.register`` fires → rules added.
         4. ``runner.get_rules(...)`` returns the filtered class list.

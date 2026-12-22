@@ -177,7 +177,7 @@ class SARIFFormatter:
 
     @staticmethod
     def _severity_to_level(severity: Severity) -> str:
-        """Map a :class:`~validator.rules.base.Severity` to a SARIF ``level`` string.
+        """Map a :class:`~gtvfx.validator.rules.base.Severity` to a SARIF ``level`` string.
 
         Args:
             severity: The severity to map.

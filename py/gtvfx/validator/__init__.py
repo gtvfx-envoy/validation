@@ -2,7 +2,7 @@
 
 Public API::
 
-    from validator import ValidationRunner, Config, ValidationReport
+    from gtvfx.validator import ValidationRunner, Config, ValidationReport
 
     runner = ValidationRunner(Config())
     report = runner.runAndReport("/path/to/assets")

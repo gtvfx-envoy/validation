@@ -180,7 +180,7 @@ class JSONFormatter:
         """Convert a single :class:`ValidationResult` to a JSON-compatible dict.
 
         Args:
-            r: A :class:`~validator.rules.base.ValidationResult` instance.
+            r: A :class:`~gtvfx.validator.rules.base.ValidationResult` instance.
 
         Returns:
             A dictionary representation of the result suitable for JSON export.

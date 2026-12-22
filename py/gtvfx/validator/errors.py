@@ -16,8 +16,8 @@ class UnrealAPIError(RuntimeError):
     (e.g. ``EditorAssetLibrary`` calls) into a single, predictable type.
 
     Examples:
-        >>> from validator.env import loadUnrealAsset
-        >>> from validator.errors import UnrealAPIError
+        >>> from gtvfx.validator.env import loadUnrealAsset
+        >>> from gtvfx.validator.errors import UnrealAPIError
         >>> try:
         ...     asset = loadUnrealAsset("/Game/Meshes/SM_Rock")
         ... except UnrealAPIError as exc:

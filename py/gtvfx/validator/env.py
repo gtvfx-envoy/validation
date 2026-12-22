@@ -5,7 +5,7 @@ interpreter or in a standalone Python environment.
 
 Example::
 
-    from validator.env import HAS_UNREAL
+    from gtvfx.validator.env import HAS_UNREAL
 
     if HAS_UNREAL:
         import unreal

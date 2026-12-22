@@ -12,7 +12,7 @@ class ValidationReport:
     """Aggregated output of a full validation run.
 
     Attributes:
-        results: Flat list of all :class:`~validator.rules.base.ValidationResult`
+        results: Flat list of all :class:`~gtvfx.validator.rules.base.ValidationResult`
             objects.
         asset_count: Number of distinct asset files checked.
         rule_count: Number of rules that ran.
@@ -95,7 +95,7 @@ class ValidationReport:
             severity: The severity level to filter by.
 
         Returns:
-            A list of :class:`~validator.rules.base.ValidationResult` objects
+            A list of :class:`~gtvfx.validator.rules.base.ValidationResult` objects
             whose severity matches.
 
         """
@@ -108,7 +108,7 @@ class ValidationReport:
             category: The rule category to filter by.
 
         Returns:
-            A list of :class:`~validator.rules.base.ValidationResult` objects
+            A list of :class:`~gtvfx.validator.rules.base.ValidationResult` objects
             whose category matches.
 
         """
