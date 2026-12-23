@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: '3.11.9'
 
-      - name: Checkout gt.globals source Bundle
+      - name: Checkout gtvfx.globals source Bundle
         uses: actions/checkout@v4
         with:
           repository: gtvfx-envoy/globals
@@ -108,7 +108,7 @@ jobs:
             ], { stdio: "inherit" });
             execFileSync(envoy, [
               ...pythonArgs, "-c",
-              "import gt.runtime, gt.validator, pytest; print(gt.runtime.__file__); print(gt.validator.__file__)"
+              "import gtvfx.runtime, gtvfx.validator, pytest; print(gtvfx.runtime.__file__); print(gtvfx.validator.__file__)"
             ], { stdio: "inherit" });
 
       - name: Run pytest via envoy Python

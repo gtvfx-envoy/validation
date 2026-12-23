@@ -6,7 +6,7 @@ This guide walks through creating a new validation rule for the GT Asset Validat
 
 - Familiarity with Python 3.10+
 - Understanding of the [context-aware rules](context-aware-rules.md) system
-- Access to the `gt.runtime` package (available when running via `en python`)
+- Access to the `gtvfx.runtime` package (available when running via `en python`)
 
 ## Rule Anatomy
 
@@ -17,7 +17,7 @@ Every validation rule is a subclass of ``AbstractRule`` that:
 3. Implements ``validate(asset_path) -> ValidationResult``.
 
 ```python
-from gt.runtime import HostType
+from gtvfx.runtime import HostType
 from .base import AbstractRule, Severity, ValidationResult
 from ..registry import registry
 
@@ -293,13 +293,13 @@ options = [
 
 ## Step 5: Write Tests
 
-Place tests in ``py/gt/validator/rules/tests/`` alongside existing test files. Use ``_FakeMetadataContext`` for unit tests that don't require a real host:
+Place tests in ``py/gtvfx/validator/rules/tests/`` alongside existing test files. Use ``_FakeMetadataContext`` for unit tests that don't require a real host:
 
 ```python
 import unittest
 from unittest.mock import patch
-from gt.runtime import HostType
-from gt.validator.config import Config
+from gtvfx.runtime import HostType
+from gtvfx.validator.config import Config
 from .base import ValidationResult
 
 
@@ -315,14 +315,14 @@ class TestMyNewRule(unittest.TestCase):
         self.config = Config()
         self.context = _FakeMetadataContext()
 
-    @patch("gt.runtime.RuntimeDetector.getCurrentHost", return_value=HostType.UNREAL)
+    @patch("gtvfx.runtime.RuntimeDetector.getCurrentHost", return_value=HostType.UNREAL)
     def test_skips_without_metadata(self, mock_host):
         from .my_module import MyNewRule
         rule = MyNewRule(self.config, validation_context=self.context)
         result = rule.validate("/Game/MyAsset.uasset")
         self.assertTrue(result.skipped)
 
-    @patch("gt.runtime.RuntimeDetector.getCurrentHost", return_value=HostType.UNREAL)
+    @patch("gtvfx.runtime.RuntimeDetector.getCurrentHost", return_value=HostType.UNREAL)
     def test_passes_valid_asset(self, mock_host):
         from .my_module import MyNewRule
         
@@ -356,10 +356,10 @@ en validate --directory /Game/ --format console
 ### Run Tests
 
 ```bash
-en python -m pytest py/gt/validator/rules/tests/test_my_module.py -v
+en python -m pytest py/gtvfx/validator/rules/tests/test_my_module.py -v
 ```
 
-> **Important**: Always run Python via ``en python`` (envoy dispatch). This ensures the correct environment is concatenated, providing access to ``gt.runtime``, ``gt.krita``, and other bundle dependencies. Running bare ``python`` will fail with import errors.
+> **Important**: Always run Python via ``en python`` (envoy dispatch). This ensures the correct environment is concatenated, providing access to ``gtvfx.runtime``, ``gtvfx.krita``, and other bundle dependencies. Running bare ``python`` will fail with import errors.
 
 ## Common Pitfalls
 
@@ -400,10 +400,10 @@ Always dispatch through envoy:
 
 ```bash
 # GOOD
-en python -m pytest py/gt/validator/rules/tests/
+en python -m pytest py/gtvfx/validator/rules/tests/
 
 # BAD — will fail with import errors
-python -m pytest py/gt/validator/rules/tests/
+python -m pytest py/gtvfx/validator/rules/tests/
 ```
 
 ## Example: Complete Rule
@@ -417,7 +417,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from gt.runtime import HostType
+from gtvfx.runtime import HostType
 from .base import AbstractRule, Severity, ValidationResult
 from ..registry import registry
 
@@ -489,5 +489,5 @@ class TextureDimensionRule(AbstractRule):
 ## Next Steps
 
 - Review the [context-aware rules](context-aware-rules.md) documentation for details on host filtering.
-- Explore existing rules in ``py/gt/validator/rules/`` for reference implementations.
-- Check the [reporting formatters](https://gtvfx-contrib.github.io/gt-validation/reference/gt.validator.reporting/) documentation to understand how your rule's output appears in reports.
+- Explore existing rules in ``py/gtvfx/validator/rules/`` for reference implementations.
+- Check the [reporting formatters](https://gtvfx-contrib.github.io/gt-validation/reference/gtvfx.validator.reporting/) documentation to understand how your rule's output appears in reports.

@@ -9,7 +9,7 @@ The validation framework supports context-aware rules that automatically filter 
 ### Single-Host Rule (Unreal-only)
 
 ```python
-from gt.runtime import HostType
+from gtvfx.runtime import HostType
 from .base import AbstractRule, Severity
 from ..registry import registry
 
@@ -36,7 +36,7 @@ class MyUnrealRule(AbstractRule):
 ### Multi-Host Rule (runs in multiple environments)
 
 ```python
-from gt.runtime import HostType
+from gtvfx.runtime import HostType
 from .base import AbstractRule, Severity
 from ..registry import registry
 
@@ -57,7 +57,7 @@ class MyCrossHostRule(AbstractRule):
 ### Standalone-Only Rule
 
 ```python
-from gt.runtime import HostType
+from gtvfx.runtime import HostType
 from .base import AbstractRule, Severity
 from ..registry import registry
 
@@ -161,8 +161,8 @@ groups = registry.getRulesWithContext()
 The ``ValidationRunner`` handles host detection and rule instantiation automatically:
 
 ```python
-from gt.validator.runner import ValidationRunner
-from gt.validator.config import Config
+from gtvfx.validator.runner import ValidationRunner
+from gtvfx.validator.config import Config
 
 config = Config()
 runner = ValidationRunner(config, max_workers=4)
@@ -181,7 +181,7 @@ report = runner.validateAssets(["/Game/MyAsset.uasset"])
 ```python
 import unittest
 from unittest.mock import patch
-from gt.runtime import HostType
+from gtvfx.runtime import HostType
 from .base import AbstractRule, ValidationResult
 
 
@@ -197,7 +197,7 @@ class TestMyRule(unittest.TestCase):
         self.config = Config()
         self.context = _FakeContext()
 
-    @patch("gt.runtime.RuntimeDetector.getCurrentHost", return_value=HostType.UNREAL)
+    @patch("gtvfx.runtime.RuntimeDetector.getCurrentHost", return_value=HostType.UNREAL)
     def test_rule_runs_in_unreal(self, mock_host):
         rule = MyUnrealRule(self.config, validation_context=self.context)
         result = rule.validate("/Game/MyAsset.uasset")

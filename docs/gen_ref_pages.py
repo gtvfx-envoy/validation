@@ -10,10 +10,10 @@ from __future__ import annotations
 import mkdocs_gen_files
 
 PACKAGES = [
-    "gt.validator",
-    "gt.validator.rules",
-    "gt.validator.context",
-    "gt.validator.reporting",
+    "gtvfx.validator",
+    "gtvfx.validator.rules",
+    "gtvfx.validator.context",
+    "gtvfx.validator.reporting",
 ]
 
 nav = mkdocs_gen_files.Nav()
