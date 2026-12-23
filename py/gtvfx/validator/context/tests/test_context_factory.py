@@ -11,8 +11,8 @@ import sys
 import types
 import unittest
 
-from gtvfx.validator.context_factory import ContextFactory
 from gtvfx.validator.context.filesystem import FilesystemContext
+from gtvfx.validator.context_factory import ContextFactory
 
 
 class FakeHostContext:
