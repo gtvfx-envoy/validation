@@ -64,12 +64,15 @@ class ContextFactory:
     def register(self, host_type_value: str, context_cls: type[object]) -> None:
         """Register a context class for a given HostType value.
 
+        Keys are normalized to lowercase, matching ``HostType.value`` (e.g.
+        ``"unreal"``) so lookups match regardless of the caller's casing.
+
         Args:
             host_type_value: String representation of the HostType (e.g., ``"UNREAL"``).
             context_cls: The ValidationContext subclass to instantiate when this host is active.
 
         """
-        self._contexts[host_type_value] = context_cls
+        self._contexts[host_type_value.lower()] = context_cls
         logger.debug(
             "[ContextFactory] Registered %s for host type '%s'.",
             context_cls.__name__,
@@ -93,12 +96,22 @@ class ContextFactory:
         """
         from gtvfx.validator.context.filesystem import FilesystemContext
 
+        get_current_host = None
         try:
             from gtvfx.runtime import getCurrentHost
 
-            current = getCurrentHost()
+            get_current_host = getCurrentHost
+        except ImportError:
+            # gtvfx.runtime not available — default to filesystem context.
+            pass
+
+        # Instantiation happens outside the except-import block: a context's
+        # own constructor errors (e.g. UnrealContext's ImportError outside
+        # the Editor) must not be mistaken for a missing runtime.
+        if get_current_host is not None:
+            current = get_current_host()
             if current is not None and hasattr(current, "value"):
-                ctx_cls = self._contexts.get(current.value)
+                ctx_cls = self._contexts.get(str(current.value).lower())
                 if ctx_cls is not None:
                     logger.debug(
                         "[ContextFactory] Selected %s for host '%s'.",
@@ -106,9 +119,6 @@ class ContextFactory:
                         current.value,
                     )
                     return ctx_cls()
-        except ImportError:
-            # gtvfx.runtime not available — default to filesystem context.
-            pass
 
         # Default fallback: FilesystemContext (standalone behavior).
         logger.debug(

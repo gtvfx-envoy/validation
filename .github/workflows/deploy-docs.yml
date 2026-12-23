@@ -35,6 +35,15 @@ jobs:
         working-directory: ${{ github.workspace }}/py
         run: pip install -e ..[docs]
 
+      - name: Checkout gtvfx.globals source Bundle
+        uses: actions/checkout@v4
+        with:
+          repository: gtvfx-envoy/globals
+          path: .ci/globals
+
+      - name: Expose gtvfx.runtime to the docs build
+        run: echo "PYTHONPATH=${{ github.workspace }}/.ci/globals/py${PYTHONPATH:+:$PYTHONPATH}" >> "$GITHUB_ENV"
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
